@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TradeSphere Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=20260819">
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <div class="logo">TRADESPHERE</div>
+    <div class="status"><span class="dot"></span><span id="online">ONLINE</span></div>
+  </header>
+
+  <main class="content" id="content"></main>
+
+  <!-- Меню: desktop = слева, mobile = снизу -->
+  <nav class="nav" id="nav">
+    <button class="nav-btn active" data-tab="chart"><span class="ico">📈</span>АНАЛИЗ</button>
+    <button class="nav-btn" data-tab="signals"><span class="ico">⚡</span>СИГНАЛЫ</button>
+    <button class="nav-btn" data-tab="recommend"><span class="ico">💡</span>ИДЕИ</button>
+    <button class="nav-btn" data-tab="consult"><span class="ico">🎓</span>КОНСУЛЬТАНТ</button>
+    <button class="nav-btn" data-tab="knowledge"><span class="ico">📚</span>ЗНАНИЯ</button>
+    <button class="nav-btn" data-tab="history"><span class="ico">🗂</span>ИСТОРИЯ</button>
+  </nav>
+</div>
+<script src="/static/app.js?v=20260819"></script>
+</body>
+</html>

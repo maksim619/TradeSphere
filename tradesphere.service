@@ -1,0 +1,31 @@
+# ═══════════════════════════════════════════════════════════════
+# TradeSphere — systemd unit (деплой без Docker)
+# Установка:
+#   sudo cp tradesphere.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now tradesphere
+# Просмотр логов: sudo journalctl -u tradesphere -f
+# ═══════════════════════════════════════════════════════════════
+
+[Unit]
+Description=TradeSphere AI trading analyst (FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Путь к проекту и venv — поправьте под свой сервер
+WorkingDirectory=/opt/tradesphere
+EnvironmentFile=/opt/tradesphere/.env
+Environment=DATA_DIR=/opt/tradesphere/data
+Environment=WEB_PORT=8000
+ExecStart=/opt/tradesphere/venv/bin/python /opt/tradesphere/web_app.py
+Restart=always
+RestartSec=5
+# Безопасность
+User=tradesphere
+Group=tradesphere
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

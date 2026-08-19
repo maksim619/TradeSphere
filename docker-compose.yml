@@ -1,0 +1,29 @@
+# ═══════════════════════════════════════════════════════════════
+# TradeSphere — Docker Compose (продакшн)
+# ═══════════════════════════════════════════════════════════════
+
+services:
+  web:
+    build: .
+    image: tradesphere:latest
+    container_name: tradesphere
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8000}:8000"
+    env_file:
+      - .env
+    environment:
+      - WEB_PORT=8000
+      - DATA_DIR=/app/data
+    volumes:
+      # Персистентные данные: БД SQLite, кэш сигналов, логи
+      - tradesphere_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  tradesphere_data:

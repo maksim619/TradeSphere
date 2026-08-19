@@ -1,0 +1,25 @@
+[tool.poetry]
+name = "tradesphere"
+version = "0.3.0"
+description = "TradeSphere — AI-powered trading analyst (Web)"
+authors = ["TradeSphere Team"]
+readme = "README.md"
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.10"
+fastapi = "^0.115.0"
+uvicorn = {extras = ["standard"], version = "^0.34.0"}
+aiohttp = "^3.14.0"
+aiofiles = "^24.0.0"
+python-dotenv = "^1.0.0"
+python-multipart = "^0.0.18"
+Pillow = "^11.0.0"
+PyPDF2 = "^3.0.0"
+requests = "^2.32.0"
+beautifulsoup4 = "^4.12.0"
+yfinance = "^0.2.50"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

@@ -1,0 +1,45 @@
+# ─── Секреты (критично: НЕ попадают в образ) ───
+.env
+.env.*
+!.env.example
+
+# ─── Python ───
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ─── Виртуальные окружения ───
+.venv/
+venv/
+env/
+
+# ─── Данные и БД (создаются в рантайме, монтируются как volume) ───
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+cache/
+logs/
+*.log
+
+# ─── Git / CI ───
+.git/
+.gitignore
+.github/
+
+# ─── Локальные/дев-файлы (не нужны в образе) ───
+.idea/
+.vscode/
+*.swp
+*.swo
+Thumbs.db
+desktop.ini
+start.bat
+deploy.sh
+tradesphere.service
+DEPLOY.md
+README.md
+poetry.lock
+pyproject.toml
