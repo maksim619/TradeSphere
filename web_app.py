@@ -7,11 +7,9 @@
 import os
 import sys
 import json
-import time
 import tempfile
 import logging
 from pathlib import Path
-from collections import defaultdict
 
 import aiohttp
 from dotenv import load_dotenv
@@ -44,7 +42,6 @@ from api.web_reader import fetch_text_from_url
 from api.pdf_reader import extract_text_from_pdf
 from api.exchange import fetch_candles_for_analysis, format_candles_summary
 from api.indicators import calculate_all, format_indicators_report
-from api.sentiment import get_all_sentiment
 from api.utils import parse_json_response
 from api.security import sanitize_input, sanitize_url
 from api.market_cache import get_cached_market_data
@@ -106,10 +103,7 @@ app = FastAPI(title="TradeSphere Web", version="0.4.0", lifespan=_lifespan)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:8000",
-        "http://127.0.0.1:8000",
-    ],
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
