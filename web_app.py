@@ -52,7 +52,7 @@ from knowledge_manager import save_text_to_knowledge, list_knowledge, remove_kno
 from knowledge_retriever import retrieve_relevant_knowledge
 from database import (
     init_db, save_to_history, get_history, clear_history,
-    rate_allow, rate_remaining, count_history,
+    rate_allow, count_history,
 )
 
 init_db()
@@ -604,9 +604,6 @@ async def get_signal(request: Request, req: SignalRequest):
     if not candles or len(candles) < 30:
         raise HTTPException(400, f"Недостаточно данных для {symbol_name}. Нужно минимум 30 свечей.")
 
-    if not candles or len(candles) < 30:
-        raise HTTPException(400, f"Недостаточно данных для {symbol_name}. Нужно минимум 30 свечей.")
-
     # Параллельно: индикаторы + Investing.com
     indicator_task = asyncio.to_thread(calculate_all, candles)
     investing_task = _fetch_investing_analysis(clean_symbol, category)
@@ -832,7 +829,7 @@ async def history_clear():
 async def run_scan(request: Request):
     """Запуск полного сканирования рынка. Возвращает найденные сигналы."""
     _check_rate(request)
-    from api.signal_scanner import run_full_scan, format_signal_message
+    from api.signal_scanner import run_full_scan
     from api.signal_cache import get_cache_stats
     try:
         signals = await run_full_scan()
@@ -861,8 +858,6 @@ async def signal_history(limit: int = 20):
 @app.get("/api/status")
 async def api_status():
     """Статус доступности внешних сервисов."""
-    import asyncio
-    from api.brave import search_news
     from api.exchange import fetch_ohlcv
 
     async def _check(name, coro):
