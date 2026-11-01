@@ -729,35 +729,36 @@ function historyTab() {
 }
 
 // ════════════ СРАВНЕНИЕ ЦЕН ════════════
-const COMPARE_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'TRX', 'TON', 'SUI', 'PEPE', 'SHIB', 'LINK', 'AVAX', 'DOT', 'ADA', 'LTC'];
+const COMPARE_COINS = [
+  // Топ по капитализации
+  'BTC', 'ETH', 'BNB', 'SOL', 'XRP', 'DOGE', 'ADA', 'TON', 'TRX', 'SUI',
+  'SHIB', 'PEPE', 'LINK', 'AVAX', 'DOT', 'LTC', 'BCH', 'XLM',
+  // Ликвидные альткоины
+  'UNI', 'NEAR', 'APT', 'ARB', 'OP', 'ATOM', 'FIL', 'ETC', 'ALGO', 'ICP',
+  'VET', 'AAVE', 'MKR', 'INJ', 'SEI', 'TIA', 'STX', 'HBAR', 'POL', 'CRV',
+  'LDO', 'GRT', 'FET', 'WLD', 'RUNE', 'ZEC', 'DASH', 'EGLD', 'SAND', 'MANA',
+  // Мемкоины
+  'BONK', 'WIF', 'FLOKI', 'BOME',
+];
 
 function compareTab() {
+  const coinOpts = COMPARE_COINS
+    .map(c => `<option value="${c}">${c}</option>`)
+    .join('');
+
   content.innerHTML = `
     <div class="panel"><div class="panel-title">> СРАВНЕНИЕ ЦЕН НА БИРЖАХ</div><div class="panel-body">
-      <div class="signal-desc">Цена одной монеты сразу на <b>всех биржах</b>: разница в $ и %, средняя, где дороже и где дешевле. Норма расхождения — до <b>0.05%</b>.</div>
-      <div class="compare-chips" id="compareChips"></div>
-      <input class="input" id="compareInput" placeholder="Символ монеты: BTC, ETH, PEPE..." value="BTC">
+      <div class="signal-desc">Цена выбранной монеты сразу на <b>всех биржах</b>: разница в $ и %, средняя, где дороже и где дешевле. Норма расхождения — до <b>0.05%</b>.</div>
+      <div class="signal-field">
+        <label class="tf-label">МОНЕТА ДЛЯ СРАВНЕНИЯ</label>
+        <select id="compareSelect">${coinOpts}</select>
+      </div>
       <button class="btn" id="compareBtn">▶ СРАВНИТЬ ЦЕНЫ</button>
     </div></div>
     <div id="compareResult"></div>`;
 
-  const chipsEl = $('compareChips');
-  chipsEl.innerHTML = COMPARE_COINS.map(c => `<button class="chip" data-sym="${c}">${c}</button>`).join('');
-  chipsEl.addEventListener('click', (e) => {
-    const btn = e.target.closest('.chip');
-    if (!btn) return;
-    $('compareInput').value = btn.dataset.sym;
-    loadCompare(btn.dataset.sym);
-  });
-
-  $('compareBtn').addEventListener('click', () => {
-    const sym = $('compareInput').value.trim();
-    if (!sym) { $('compareResult').innerHTML = '<div class="error">⚠ Введите символ монеты</div>'; return; }
-    loadCompare(sym);
-  });
-  $('compareInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') $('compareBtn').click();
-  });
+  $('compareBtn').addEventListener('click', () => loadCompare($('compareSelect').value));
+  $('compareSelect').addEventListener('change', (e) => loadCompare(e.target.value));
 
   loadCompare('BTC'); // первый экран — сразу сравнение BTC
 }
@@ -847,7 +848,7 @@ function helpTab() {
       <div class="help-li">Отдельная вкладка показывает цену одной монеты сразу <b>на всех биржах</b> (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX): строки по биржам отсортированы по убыванию цены, у каждой — отклонение от средней.</div>
       <div class="help-li">Внизу — разница макс−мин в $ и %, средняя цена, где дороже и где дешевле.</div>
       <div class="help-li">Норма расхождения — <b>до 0.05%</b>: это обычный спред. Выше — проверяйте ликвидность, сеть вывода и токен (возможен микро-арбитраж).</div>
-      <div class="help-li">Быстрый выбор — чипы монет или ввод символа (Enter). Данные живые, обновляются при каждом запросе.</div>
+      <div class="help-li">Выберите монету в выпадающем списке (52 позиции) — сравнение подтянется сразу, кнопка обновляет данные. Данные живые, берутся при каждом запросе.</div>
     </div></div>
 
     <div class="panel"><div class="panel-title">💡 ИДЕИ · 🎓 КОНСУЛЬТАНТ · 📚 ЗНАНИЯ · 🗂 ИСТОРИЯ</div><div class="panel-body">

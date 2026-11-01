@@ -243,17 +243,6 @@ label.check input { width:20px; height:20px; accent-color:var(--green); }
 .help-li::before { content:'▸'; position:absolute; left:0; color:var(--green-dim); }
 .help-li b { color:var(--green-soft); }
 
-/* ── Сравнение цен: чипы монет ── */
-.compare-chips { display:flex; gap:6px; flex-wrap:wrap; }
-.chip {
-  background:var(--bg); border:1px solid var(--border); color:var(--dim);
-  font-family:'Orbitron', sans-serif; font-size:9px; letter-spacing:1px;
-  padding:8px 12px; cursor:pointer; border-radius:var(--radius);
-  transition:all .15s;
-}
-.chip:hover { border-color:var(--green-dim); color:var(--green); }
-.chip:active { background:var(--green-dark); border-color:var(--green); color:var(--green); }
-
 .levels-panel {
   background:var(--panel-2); border:1px solid var(--border); border-radius:var(--radius);
   padding:12px; margin-top:8px;
