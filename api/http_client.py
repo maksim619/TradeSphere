@@ -13,6 +13,7 @@ logger = logging.getLogger("tradesphere.http")
 
 # Единая сессия для всех HTTP-запросов проекта
 _session: Optional[aiohttp.ClientSession] = None
+_session_loop: Optional[asyncio.AbstractEventLoop] = None
 
 MAX_RETRIES = 3
 RETRY_DELAY_BASE = 1.0
@@ -21,23 +22,41 @@ RETRY_DELAY_BASE = 1.0
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 
 
+def _current_loop() -> Optional[asyncio.AbstractEventLoop]:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
+
+
 def get_session() -> aiohttp.ClientSession:
-    """Возвращает глобальную aiohttp сессию (создаёт при первом вызове)."""
-    global _session
+    """Возвращает глобальную aiohttp сессию (создаёт при первом вызове).
+
+    Сессия aiohttp принадлежит event loop, в котором была создана.
+    При смене loop (новый asyncio.run, другой поток) старая сессия
+    отбрасывается и создаётся новая — иначе все запросы падают.
+    """
+    global _session, _session_loop
+    loop = _current_loop()
+    if _session is not None and not _session.closed and _session_loop is not loop:
+        # Сессия из другого loop: закрыть её из текущего нельзя, отбрасываем.
+        _session = None
     if _session is None or _session.closed:
         _session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=30),
             connector=aiohttp.TCPConnector(limit=50, ttl_dns_cache=300),
         )
+        _session_loop = loop
     return _session
 
 
 async def close_session() -> None:
-    """Закрывает глобальную сессию (при завершении приложения)."""
-    global _session
-    if _session and not _session.closed:
+    """Закрывает глобальную aiohttp сессию (при завершении приложения)."""
+    global _session, _session_loop
+    if _session and not _session.closed and _session_loop is _current_loop():
         await _session.close()
     _session = None
+    _session_loop = None
 
 
 async def request_with_retry(

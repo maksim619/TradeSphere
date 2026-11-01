@@ -12,7 +12,28 @@ const el = (tag, cls, html) => {
   return e;
 };
 
-const fmt = (v) => v == null ? '—' : '$' + Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const fmt = (v) => v == null ? '—' : '$' + Number(v).toLocaleString('ru-RU', { maximumFractionDigits: Number(v) !== 0 && Math.abs(Number(v)) < 1 ? 8 : 2 });
+
+// Блок сравнения цен на биржах (вызывается из renderAnalysis и renderSignal)
+function renderExchangePrices(ep) {
+  if (!ep || !ep.prices) return '';
+  const rows = Object.entries(ep.prices).map(([name, p]) => {
+    const sel = ep.selected && name === ep.selected;
+    return `<div class="level-row">
+      <span class="level-label">${sel ? '▶ ' : ''}${name}${sel ? ' (выбрана)' : ''}</span>
+      <span class="level-val ${sel ? 'green' : ''}">${fmt(p)}</span>
+    </div>`;
+  }).join('');
+  const hot = Number(ep.diff_pct) > 0.05;
+  return `<div class="levels-panel">
+    <div class="ind-title">💱 СРАВНЕНИЕ ЦЕН · ${ep.symbol || ''} (${ep.count} бирж)</div>
+    ${rows}
+    <div class="level-row"><span class="level-label">Разница макс−мин</span><span class="level-val ${hot ? 'red' : 'green'}">${fmt(ep.diff_abs)} (${ep.diff_pct}%)</span></div>
+    <div class="level-row"><span class="level-label">Средняя цена</span><span class="level-val">${fmt(ep.avg)}</span></div>
+    ${ep.highest && ep.lowest ? `<div class="level-row"><span class="level-label">Дороже всего / дешевле</span><span class="level-val">${ep.highest} / ${ep.lowest}</span></div>` : ''}
+    <div class="level-row"><span class="level-label">Норма</span><span class="level-val">до 0.05%</span></div>
+  </div>`;
+}
 
 async function api(path, opts = {}) {
   const res = await fetch(path, opts);
@@ -36,38 +57,68 @@ function switchTab(tab) {
 }
 
 // ════════════ АНАЛИЗ ════════════
+const EXCHANGES = [
+  { v: 'auto',        t: 'Автоопределение' },
+  { v: 'binance',     t: 'Binance' },
+  { v: 'bybit',       t: 'Bybit' },
+  { v: 'okx',         t: 'OKX' },
+  { v: 'bitget',      t: 'Bitget' },
+  { v: 'kucoin',      t: 'KuCoin' },
+  { v: 'gate',        t: 'Gate.io' },
+  { v: 'htx',         t: 'HTX' },
+  { v: 'bitmex',      t: 'BitMEX' },
+  { v: 'mt5',         t: 'MetaTrader 5' },
+  { v: 'mt4',         t: 'MetaTrader 4' },
+  { v: 'tradingview', t: 'TradingView' },
+  { v: 'deriv',       t: 'Deriv' },
+  { v: 'pocket',      t: 'Pocket Option' },
+  { v: 'quotex',      t: 'Quotex' },
+  { v: 'olymp',       t: 'Olymp Trade' },
+  { v: 'binomo',      t: 'Binomo' },
+  { v: 'other',       t: 'Другое' },
+];
+
 function chartTab() {
+  const savedEx = localStorage.getItem('ts_exchange') || 'auto';
+  const exOpts = EXCHANGES.map(e =>
+    `<option value="${e.v}"${e.v === savedEx ? ' selected' : ''}>${e.t}</option>`).join('');
+
   content.innerHTML = `
     <div class="panel"><div class="panel-title">> АНАЛИЗ ГРАФИКА</div><div class="panel-body">
       <div class="upload-zone" id="dropZone">
         <div id="dropText"><span class="up-icon">📷</span><br>Нажмите, чтобы выбрать скриншот</div>
       </div>
       <input type="file" id="fileInput" accept="image/*" hidden>
-      <div class="tf-group">
-        <label class="tf-label">ТАЙМФРЕЙМ:</label>
-        <div class="tf-buttons" id="tfButtons">
-          <button class="tf-btn" data-tf="Авто">Авто</button>
-          <button class="tf-btn" data-tf="S5">S5</button>
-          <button class="tf-btn" data-tf="S10">S10</button>
-          <button class="tf-btn" data-tf="S15">S15</button>
-          <button class="tf-btn" data-tf="S30">S30</button>
-          <button class="tf-btn" data-tf="M1">M1</button>
-          <button class="tf-btn active" data-tf="M5">M5</button>
-          <button class="tf-btn" data-tf="M15">M15</button>
-          <button class="tf-btn" data-tf="M30">M30</button>
-          <button class="tf-btn" data-tf="H1">H1</button>
-          <button class="tf-btn" data-tf="H4">H4</button>
-          <button class="tf-btn" data-tf="D1">D1</button>
+      <div class="signal-form">
+        <div class="signal-field" style="flex:1">
+          <label class="tf-label">БИРЖА / ПЛАТФОРМА:</label>
+          <select id="exchangeSelect">${exOpts}</select>
+        </div>
+        <div class="signal-field" style="flex:1">
+          <label class="tf-label">ТАЙМФРЕЙМ:</label>
+          <select id="tfSelect">
+            <option value="Авто">Авто</option>
+            <option value="S5">S5</option>
+            <option value="S10">S10</option>
+            <option value="S15">S15</option>
+            <option value="S30">S30</option>
+            <option value="M1">M1</option>
+            <option value="M5">M5</option>
+            <option value="M15">M15</option>
+            <option value="M30">M30</option>
+            <option value="H1">H1</option>
+            <option value="H4">H4</option>
+            <option value="D1">D1</option>
+          </select>
         </div>
       </div>
-      <input class="input" id="prefsInput" placeholder="Пожелания: скальпинг, трендовые индикаторы...">
+      <input class="input" id="prefsInput" placeholder="Пожелания: актив (BTC, EURUSD...), скальпинг, трендовые индикаторы...">
       <label class="check"><input type="checkbox" id="useKb" checked> Использовать знания</label>
       <button class="btn" id="analyzeBtn">▶ ЗАПУСТИТЬ АНАЛИЗ</button>
     </div></div>
     <div id="result"></div>`;
 
   let selectedFile = null;
-  let selectedTF = 'M5';
   const zone = $('dropZone'), fileInput = $('fileInput');
 
   zone.addEventListener('click', () => fileInput.click());
@@ -81,12 +132,8 @@ function chartTab() {
     }
   });
 
-  $('tfButtons').addEventListener('click', (e) => {
-    const btn = e.target.closest('.tf-btn');
-    if (!btn) return;
-    document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    selectedTF = btn.dataset.tf;
+  $('exchangeSelect').addEventListener('change', (e) => {
+    localStorage.setItem('ts_exchange', e.target.value);
   });
 
   $('analyzeBtn').addEventListener('click', async () => {
@@ -97,7 +144,8 @@ function chartTab() {
     showLoadingIn('result');
     const fd = new FormData();
     fd.append('image', selectedFile);
-    fd.append('timeframe', selectedTF);
+    fd.append('timeframe', $('tfSelect').value);
+    fd.append('exchange', $('exchangeSelect').value);
     fd.append('use_knowledge', $('useKb').checked);
     fd.append('preferences', $('prefsInput').value);
     try {
@@ -117,8 +165,10 @@ function renderAnalysis(d) {
   const kUsed = d.knowledge_used;
 
   const info = [];
+  if (d.exchange) info.push(`🖥 Биржа: ${d.exchange}`);
   if (inds.length) info.push('📊 Индикаторы: ' + inds.map(i => `${i.name} ${i.parameters || ''}`).join(', '));
   if (d.timeframe) info.push(`⏱ Таймфрейм: ${d.timeframe}`);
+  if (d.position_size_percent) info.push(`💰 Размер позиции: ${d.position_size_percent}% депозита`);
   if (dur) info.push(`🕐 Сделка: ~${dur} мин`);
   if (kUsed) info.push('📚 Использованы ваши знания');
 
@@ -137,11 +187,83 @@ function renderAnalysis(d) {
       ${d.invalidation ? `<div class="r-line"><span class="r-label">ОТМЕНА</span><span class="r-val red">${d.invalidation}</span></div>` : ''}`;
   }
 
+  // Бинарные опционы: экспайр / выплата
+  if (d.binary_setup) {
+    const b = d.binary_setup;
+    html += `<div class="info">🎯 БИНАРНЫЕ ОПЦИОНЫ\n` +
+      [b.expiry_minutes ? `Экспайр: ${b.expiry_minutes} мин` : null,
+       b.payout_percent ? `Выплата: ${b.payout_percent}%` : null,
+       b.otc != null ? `OTC: ${b.otc ? 'да' : 'нет'}` : null,
+       b.note || null].filter(Boolean).join('\n') + `</div>`;
+  }
+
+  // Сравнение цен между биржами
+  html += renderExchangePrices(d.exchange_prices);
+
   if (inds.length) {
     html += '<div style="margin-top:12px">';
     inds.forEach(i => {
       html += `<div class="indicator"><b>${i.name}</b> <span class="params">(${i.parameters || '—'})</span><span class="reason">${i.reason || ''}</span></div>`;
     });
+    html += '</div>';
+  }
+
+  // Чтение скриншота — что AI реально увидел
+  const sr = d.screenshot_reading;
+  if (sr) {
+    html += '<div class="indicators-panel"><div class="ind-title">👁 ЧТЕНИЕ СКРИНШОТА</div>';
+    if (sr.platform) html += `<div class="ind-item"><span class="ind-name">Платформа</span><span class="ind-val">${sr.platform}</span></div>`;
+    if (sr.ticker) html += `<div class="ind-item"><span class="ind-name">Тикер</span><span class="ind-val">${sr.ticker}</span></div>`;
+    if (sr.current_price != null) html += `<div class="ind-item"><span class="ind-name">Цена</span><span class="ind-val">${sr.current_price}</span></div>`;
+    if (sr.price_change) html += `<div class="ind-item"><span class="ind-name">Изменение</span><span class="ind-val">${sr.price_change}</span></div>`;
+    if (sr.price_axis && sr.price_axis.length) html += `<div class="ind-item"><span class="ind-name">Шкала цен</span><span class="ind-val">${sr.price_axis.join(' · ')}</span></div>`;
+    if (sr.time_axis && sr.time_axis.length) html += `<div class="ind-item"><span class="ind-name">Шкала времени</span><span class="ind-val">${sr.time_axis.join(' · ')}</span></div>`;
+    (sr.indicators || []).forEach(i => {
+      html += `<div class="ind-item"><span class="ind-name">${i.name}</span><span class="ind-val">${i.value != null ? i.value : '—'}${i.note ? ` <span style="color:var(--dim)">${i.note}</span>` : ''}</span></div>`;
+    });
+    (sr.oscillators || []).forEach(i => {
+      html += `<div class="ind-item"><span class="ind-name">${i.name}</span><span class="ind-val">${i.value != null ? i.value : '—'}${i.zone ? ` <span style="color:var(--dim)">${i.zone}</span>` : ''}</span></div>`;
+    });
+    if (sr.supports && sr.supports.length) html += `<div class="ind-item"><span class="ind-name">Поддержки</span><span class="ind-val green">${sr.supports.join(' / ')}</span></div>`;
+    if (sr.resistances && sr.resistances.length) html += `<div class="ind-item"><span class="ind-name">Сопротивления</span><span class="ind-val red">${sr.resistances.join(' / ')}</span></div>`;
+    if (sr.last_candles) html += `<div class="ind-item"><span class="ind-name">Свечи</span><span class="ind-val" style="text-align:right;max-width:60%">${sr.last_candles}</span></div>`;
+    if (sr.volume_note) html += `<div class="ind-item"><span class="ind-name">Объём</span><span class="ind-val" style="text-align:right;max-width:60%">${sr.volume_note}</span></div>`;
+    (sr.patterns || []).forEach(p => { html += `<div class="indicator"><b>Паттерн</b><span class="reason">${p}</span></div>`; });
+    html += '</div>';
+  }
+
+  // Детальный анализ по пунктам
+  const da = d.detailed_analysis;
+  if (da) {
+    const blocks = [
+      ['market_structure', '📐 СТРУКТУРА РЫНКА'],
+      ['trend', '📈 ТРЕНД'],
+      ['momentum', '⚡ МОМЕНТУМ'],
+      ['volume', '📊 ОБЪЁМ'],
+      ['levels', '🎯 УРОВНИ'],
+      ['patterns', '🕯 ПАТТЕРНЫ'],
+      ['multi_timeframe', '🗂 МУЛЬТИ-ТФ'],
+      ['exchange_context', '🖥 КОНТЕКСТ БИРЖИ'],
+      ['entry_logic', '🚪 ЛОГИКА ВХОДА'],
+    ];
+    const present = blocks.filter(([k]) => da[k]);
+    if (present.length) {
+      html += '<div class="indicators-panel"><div class="ind-title">🔍 ДЕТАЛЬНЫЙ АНАЛИЗ</div>';
+      present.forEach(([k, title]) => {
+        html += `<div class="da-block"><div class="da-title">${title}</div><div class="da-text">${da[k]}</div></div>`;
+      });
+      if (da.risks && da.risks.length) {
+        html += `<div class="da-block"><div class="da-title">⚠ РИСКИ</div><div class="da-text">${da.risks.map(r => `• ${r}`).join('<br>')}</div></div>`;
+      }
+      html += '</div>';
+    }
+  }
+
+  // Сценарии развития
+  if (d.scenarios) {
+    html += '<div class="indicators-panel"><div class="ind-title">🗺 СЦЕНАРИИ</div>';
+    if (d.scenarios.bull_case) html += `<div class="da-block"><div class="da-title" style="color:var(--green)">▲ БЫЧИЙ СЦЕНАРИЙ</div><div class="da-text">${d.scenarios.bull_case}</div></div>`;
+    if (d.scenarios.bear_case) html += `<div class="da-block"><div class="da-title" style="color:var(--red)">▼ МЕДВЕЖИЙ СЦЕНАРИЙ</div><div class="da-text">${d.scenarios.bear_case}</div></div>`;
     html += '</div>';
   }
 
@@ -325,6 +447,9 @@ function renderSignal(d) {
   } else {
     html += `<div class="reasoning">${d.reasoning || 'Нет đủчного сигнала. Рынок неопределённый.'}</div>`;
   }
+
+  // Сравнение цен между биржами
+  html += renderExchangePrices(d.exchange_prices);
 
   // Конфлюэнс детали
   if (d.confluence_details && hasSignal) {
@@ -603,7 +728,154 @@ function historyTab() {
   }).catch(e => $('histList').innerHTML = `<div class="error">${e.message}</div>`);
 }
 
-const renderers = { chart: chartTab, signals: signalsTab, recommend: recommendTab, consult: consultTab, knowledge: knowledgeTab, history: historyTab };
+// ════════════ СРАВНЕНИЕ ЦЕН ════════════
+const COMPARE_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'BNB', 'DOGE', 'TRX', 'TON', 'SUI', 'PEPE', 'SHIB', 'LINK', 'AVAX', 'DOT', 'ADA', 'LTC'];
+
+function compareTab() {
+  content.innerHTML = `
+    <div class="panel"><div class="panel-title">> СРАВНЕНИЕ ЦЕН НА БИРЖАХ</div><div class="panel-body">
+      <div class="signal-desc">Цена одной монеты сразу на <b>всех биржах</b>: разница в $ и %, средняя, где дороже и где дешевле. Норма расхождения — до <b>0.05%</b>.</div>
+      <div class="compare-chips" id="compareChips"></div>
+      <input class="input" id="compareInput" placeholder="Символ монеты: BTC, ETH, PEPE..." value="BTC">
+      <button class="btn" id="compareBtn">▶ СРАВНИТЬ ЦЕНЫ</button>
+    </div></div>
+    <div id="compareResult"></div>`;
+
+  const chipsEl = $('compareChips');
+  chipsEl.innerHTML = COMPARE_COINS.map(c => `<button class="chip" data-sym="${c}">${c}</button>`).join('');
+  chipsEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.chip');
+    if (!btn) return;
+    $('compareInput').value = btn.dataset.sym;
+    loadCompare(btn.dataset.sym);
+  });
+
+  $('compareBtn').addEventListener('click', () => {
+    const sym = $('compareInput').value.trim();
+    if (!sym) { $('compareResult').innerHTML = '<div class="error">⚠ Введите символ монеты</div>'; return; }
+    loadCompare(sym);
+  });
+  $('compareInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('compareBtn').click();
+  });
+
+  loadCompare('BTC'); // первый экран — сразу сравнение BTC
+}
+
+async function loadCompare(sym) {
+  showLoadingIn('compareResult');
+  try {
+    const d = await api('/api/exchange-prices?symbol=' + encodeURIComponent(sym));
+    $('compareResult').innerHTML = renderCompare(d);
+  } catch (e) {
+    $('compareResult').innerHTML = `<div class="error">⚠ ${e.message}</div>`;
+  }
+}
+
+function renderCompare(d) {
+  const prices = d.prices || {};
+  const hot = Number(d.diff_pct) > 0.05;
+
+  // Строки бирж: сортируем по убыванию цены — сверху самая дорогая
+  const rows = Object.entries(prices)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, p], i, arr) => {
+      const tag = name === d.highest ? ' <span style="color:var(--red)">▲ макс</span>'
+                : name === d.lowest ? ' <span style="color:var(--green)">▼ мин</span>' : '';
+      const cls = name === d.highest ? 'red' : name === d.lowest ? 'green' : '';
+      const avgDelta = d.avg ? ((p - d.avg) / d.avg * 100) : 0;
+      return `<div class="r-line">
+        <span class="r-label">${name}${tag}</span>
+        <span class="r-val ${cls}">${fmt(p)} <span style="color:var(--dim);font-weight:400">(${avgDelta >= 0 ? '+' : ''}${avgDelta.toFixed(3)}% к ср.)</span></span>
+      </div>`;
+    }).join('');
+
+  const verdict = hot
+    ? `Расхождение <b>${d.diff_pct}%</b> — <span style="color:var(--red)">выше нормы 0.05%</span>. Проверьте ликвидность, сеть вывода и токен перед переводом средств: возможно микро-арбитраж или разные сети.`
+    : `Расхождение <b>${d.diff_pct}%</b> — в пределах нормы (≤0.05%). Цены бирж синхронизированы, разница — обычный спред и комиссии.`;
+
+  return `<div class="result">
+    <div class="badge">💱 ${d.symbol || ''}</div>
+    <div class="info">Бирж в сравнении: ${d.count} · обновлено ${new Date().toLocaleTimeString('ru-RU')} · норма ≤0.05%</div>
+    ${rows}
+    <div class="r-line"><span class="r-label">РАЗНИЦА МАКС−МИН</span><span class="r-val ${hot ? 'red' : 'green'}">${fmt(d.diff_abs)} (${d.diff_pct}%)</span></div>
+    <div class="r-line"><span class="r-label">СРЕДНЯЯ ЦЕНА</span><span class="r-val">${fmt(d.avg)}</span></div>
+    <div class="r-line"><span class="r-label">ДОРОЖЕ ВСЕГО</span><span class="r-val red">${d.highest}</span></div>
+    <div class="r-line"><span class="r-label">ДЕШЕВЛЕ ВСЕГО</span><span class="r-val green">${d.lowest}</span></div>
+    <div class="r-line"><span class="r-label">СПРЕД МЕЖДУ БИРЖАМИ</span><span class="r-val">${fmt(d.diff_abs)} на пару «купил тут — продал там»</span></div>
+    <div class="reasoning">${verdict}</div>
+    <div class="warnings"><div class="warn">⚠ Разница — не учтены комиссии бирж и вывода: фактический арбитраж почти всегда меньше видимого спреда.</div></div>
+  </div>`;
+}
+
+// ════════════ ПОМОЩЬ ════════════
+function helpTab() {
+  content.innerHTML = `
+    <div class="panel"><div class="panel-title">> ПОМОЩЬ · КАК ПОЛЬЗОВАТЬСЯ</div><div class="panel-body">
+      <div class="info">TradeSphere — AI-терминал трейдера: анализ графиков по скриншотам, торговые сигналы, рекомендации, консультант и личная база знаний. Все ответы строятся на реальных рыночных данных и вашей базе.</div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">📈 АНАЛИЗ СКРИНШОТА (главная функция)</div><div class="panel-body">
+      <div class="help-steps">
+        <div class="help-step"><b>1. Скриншот</b> — нажмите зону загрузки и выберите картинку графика (JPG/PNG, до 10 МБ). Снимайте чётко: видны тикер, цена, индикаторы, шкалы.</div>
+        <div class="help-step"><b>2. Биржа / платформа</b> — выберите, где вы торгуете: Binance, Bybit, OKX, MetaTrader 5, TradingView, Pocket Option, Quotex и др. Выбор запоминается. От биржи зависит контекст: у крипты — funding и ордербук, у MT5 — спред и сессии, у бинарных — экспайр и % выплат.</div>
+        <div class="help-step"><b>3. Таймфрейм</b> — укажите TF графика (M5, H1...) или «Авто» — AI определит его сам по скриншоту.</div>
+        <div class="help-step"><b>4. Пожелания</b> (необязательно) — напишите актив («BTC», «EUR/USD») и стиль («скальпинг», «только трендовые»). С активом программа подтянет реальные свечи с биржи для сверки со скриншотом.</div>
+        <div class="help-step"><b>5. Знания</b> — галочка «Использовать знания» подставляет в анализ фрагменты вашей базы (статьи/PDF из вкладки ЗНАНИЯ).</div>
+        <div class="help-step"><b>6. ▶ ЗАПУСТИТЬ АНАЛИЗ</b> — дождитесь результата (15-40 сек).</div>
+      </div>
+      <div class="help-h">ЧТО ВЫ ПОЛУЧИТЕ:</div>
+      <div class="help-li">• <b>Решение</b> — ПОКУПКА / ПРОДАЖА / ОЖИДАНИЕ + уверенность в %</div>
+      <div class="help-li">• <b>Сделка</b> — цена входа, стоп-лосс, 2 тейк-профита, R/R, размер позиции в % депозита</div>
+      <div class="help-li">• <b>👁 Чтение скриншота</b> — что AI реально увидел: цену, шкалы, индикаторы, осцилляторы, уровни, объём, паттерны (сверяйте с картинкой)</div>
+      <div class="help-li">• <b>🔍 Детальный анализ</b> — 10 блоков: структура рынка, тренд, моментум, объём, уровни, паттерны, мульти-ТФ, контекст биржи, логика входа, риски</div>
+      <div class="help-li">• <b>🗺 Сценарии</b> — бычий и медвежий план с ценовыми ориентирами</div>
+      <div class="help-li">• <b>🚫 Отмена</b> — конкретная цена/событие, при котором сигнал аннулируется</div>
+      <div class="help-li">• <b>📊 Рассчитанные индикаторы</b> — реальные RSI/MACD/EMA/уровни, посчитанные на свечах с биржи (не с картинки)</div>
+      <div class="help-li">• Для бинарных платформ — блок <b>🎯 Экспайр / % выплаты / OTC</b></div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">⚡ СИГНАЛЫ</div><div class="panel-body">
+      <div class="help-li">1. Выберите категорию: крипта, валюты, сырьё, акции.</div>
+      <div class="help-li">2. Укажите актив и таймфрейм → <b>⚡ ПОЛУЧИТЬ СИГНАЛ</b>.</div>
+      <div class="help-li">3. Программа берёт свечи сразу с нескольких бирж (Binance + Bybit + OKX), добавляет аналитику Investing.com и считает 20+ индикаторов (RSI, MACD, EMA, SuperTrend, Ichimoku, конфлюэнс...).</div>
+      <div class="help-li">4. AI-агент выдаёт сигнал: направление, вход, стоп, 2 тейка, уверенность, R/R, стратегию. Если подтверждений <3 — честно «НЕ ТОРГОВАТЬ».</div>
+      <div class="help-li">📡 Фоновый сканер работает каждые 5 минут: просматривает 24 монеты × 3 ТФ и сохраняет сигналы с высоким конфлюэнсом (вкладка — история сигналов).</div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">💱 СРАВНЕНИЕ ЦЕН</div><div class="panel-body">
+      <div class="help-li">Отдельная вкладка показывает цену одной монеты сразу <b>на всех биржах</b> (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX): строки по биржам отсортированы по убыванию цены, у каждой — отклонение от средней.</div>
+      <div class="help-li">Внизу — разница макс−мин в $ и %, средняя цена, где дороже и где дешевле.</div>
+      <div class="help-li">Норма расхождения — <b>до 0.05%</b>: это обычный спред. Выше — проверяйте ликвидность, сеть вывода и токен (возможен микро-арбитраж).</div>
+      <div class="help-li">Быстрый выбор — чипы монет или ввод символа (Enter). Данные живые, обновляются при каждом запросе.</div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">💡 ИДЕИ · 🎓 КОНСУЛЬТАНТ · 📚 ЗНАНИЯ · 🗂 ИСТОРИЯ</div><div class="panel-body">
+      <div class="help-li"><b>💡 ИДЕИ</b> — рекомендации по монетам/акциям: цены CoinGecko, тренды, новости, Fear&Greed. Запрос вида «ETH, SOL» или пусто = ТОП-3.</div>
+      <div class="help-li"><b>🎓 КОНСУЛЬТАНТ</b> — вопросы по теханализу/стратегиям/рискам. Ответы опираются на встроенную энциклопедию трейдинга + вашу базу знаний, с формулами и настройками.</div>
+      <div class="help-li"><b>📚 ЗНАНИЯ</b> — добавьте URL статьи или PDF: текст нарезается на фрагменты и автоматически подставляется в анализ скриншота, сигналы и ответы консультанта. Удаление — ✕ на карточке.</div>
+      <div class="help-li"><b>🗂 ИСТОРИЯ</b> — все запросы и ответы; клик по строке раскрывает полный JSON.</div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">⚙ КАК ЭТО РАБОТАЕТ · ВНУТРИ</div><div class="panel-body">
+      <div class="help-li">1. <b>Скриншот</b> → повышается контраст/резкость и отправляется в vision-модель AI, которая читает его по 10 обязательным пунктам (тикер → биржа → TF → цена → шкалы → индикаторы → осцилляторы → свечи → уровни → объём).</div>
+      <div class="help-li">2. <b>Параллельно</b> грузятся реальные свечи с выбранной биржи (Binance/Bybit/OKX; для MT5/форекса — yfinance: EURUSD, золото, акции) и считаются индикаторы локально на CPU.</div>
+      <div class="help-li">3. <b>База знаний</b> ищет релевантные ваши материалы по запросу и добавляет их в контекст.</div>
+      <div class="help-li">4. <b>AI</b> сверяет скриншот с биржевыми данными, применяет правила: нужно 2+ совпадения факторов, R/R минимум 1:2, SL за экстремумом ≈1.5×ATR, конфлюэнс-скоринг 0-100%.</div>
+      <div class="help-li">5. Результат — строгий JSON: решение, уровни, чтение скриншота, детальный анализ, сценарии, риски.</div>
+    </div></div>
+
+    <div class="panel"><div class="panel-title">⚠ ОГРАНИЧЕНИЯ И СОВЕТЫ</div><div class="panel-body">
+      <div class="help-li">• Лимит: 15 запросов в минуту; картинки до 10 МБ, PDF до 20 МБ.</div>
+      <div class="help-li">• NewsAPI бесплатна — 100 запросов/день (ключ в .env).</div>
+      <div class="help-li">• Скриншот: чем чётче видны цифры и подписи, тем точнее анализ. Лучший кадр — тикер + цена + панель индикаторов + шкала.</div>
+      <div class="help-li">• Указывайте актив в пожеланиях («BTC», «XAUUSD») — тогда к анализу добавятся реальные биржевые свечи для сверки.</div>
+      <div class="help-li">• Выбирайте свою биржу — AI учитывает её особенности (спред, экспайр, funding, OTC).</div>
+      <div class="help-li">• Сигнал — не гарантия прибыли. Торгуйте только размером позиции, который готовы потерять (рекомендуем 1-2% депозита).</div>
+    </div></div>`;
+}
+
+const renderers = { chart: chartTab, compare: compareTab, signals: signalsTab, recommend: recommendTab, consult: consultTab, knowledge: knowledgeTab, history: historyTab, help: helpTab };
 
 navBtns.forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 switchTab('chart');

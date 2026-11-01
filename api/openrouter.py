@@ -24,8 +24,8 @@ RETRY_DELAY_BASE = 0.5
 
 # Оптимальные размеры для vision-моделей: мелкие скриншоты увеличиваем (лучше OCR),
 # крупные — уменьшаем (меньше токенов → быстрее ответ).
-_MIN_SIDE = 768
-_MAX_SIDE = 1280
+_MIN_SIDE = 960
+_MAX_SIDE = 1600
 
 
 async def _backoff(attempt: int) -> None:
@@ -48,21 +48,27 @@ def _prepare_image(image_bytes: bytes) -> dict:
         scale = _MAX_SIDE / max_side
         img = img.resize((int(img.width * scale), int(img.height * scale)), Image.LANCZOS)
 
-    # Улучшение читаемости графика: контраст + лёгкая резкость
-    img = ImageEnhance.Contrast(img).enhance(1.15)
-    img = ImageEnhance.Sharpness(img).enhance(1.3)
+    # Улучшение читаемости графика: контраст + резкость (OCR цифр со скриншота)
+    img = ImageEnhance.Contrast(img).enhance(1.2)
+    img = ImageEnhance.Sharpness(img).enhance(1.5)
+    img = ImageEnhance.Brightness(img).enhance(1.05)
 
     buf = BytesIO()
-    img.save(buf, format="JPEG", quality=72, optimize=True, progressive=True)
+    img.save(buf, format="JPEG", quality=85, optimize=True, progressive=True)
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
     return {
         "type": "image_url",
-        "image_url": {"url": f"data:image/jpeg;base64,{b64}"},
+        "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": "high"},
     }
 
 
-async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes | None = None) -> str:
-    """Вызов OpenRouter с текстом и опциональным изображением."""
+async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes | None = None,
+                          max_tokens: int = 2600) -> str:
+    """Вызов OpenRouter с текстом и опциональным изображением.
+
+    max_tokens: лимит ответа. Для vision-анализа скриншота передавайте ≥3000,
+    т.к. detailed_analysis + screenshot_reading занимают заметную часть вывода.
+    """
     if not API_KEY:
         raise ValueError("OPENROUTER_API_KEY не задан в .env")
 
@@ -90,7 +96,7 @@ async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes
         "messages": messages,
         "temperature": 0.15,
         "top_p": 0.9,
-        "max_tokens": 1400,
+        "max_tokens": max_tokens,
         "response_format": {"type": "json_object"},
     }
 

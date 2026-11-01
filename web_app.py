@@ -40,7 +40,10 @@ from api.coingecko import get_crypto_snapshot, get_trending, get_multi_coins, ge
 from api.market_context import get_market_snapshot
 from api.web_reader import fetch_text_from_url
 from api.pdf_reader import extract_text_from_pdf
-from api.exchange import fetch_candles_for_analysis, format_candles_summary
+from api.exchange import (
+    fetch_candles_for_analysis, fetch_candles_for_platform, format_candles_summary,
+    fetch_exchange_prices, summarize_prices, format_price_comparison,
+)
 from api.indicators import calculate_all, format_indicators_report
 from api.utils import parse_json_response
 from api.security import sanitize_input, sanitize_url
@@ -110,6 +113,18 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def _no_cache_static(request: Request, call_next):
+    """Запрет кэша для HTML/статики: иначе браузер держит старый app.js
+    после обновления интерфейса (версия в query не спасает без ревалидации)."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 # ─── Rate Limiter (persistent, через SQLite) ─────────────────
 
 RATE_MAX = 15
@@ -147,11 +162,59 @@ async def health():
 
 # ─── Анализ графика по фото ──────────────────────────────────
 
+# Профили бирж/платформ: тип определяет, какой рыночный контекст подтягивать
+# и какие особенности описывать в промте (спред MT5, экспайр бинарных, funding крипты).
+EXCHANGE_PROFILES = {
+    "auto":       {"label": "Автоопределение", "type": "auto"},
+    "binance":    {"label": "Binance",         "type": "crypto"},
+    "bybit":      {"label": "Bybit",           "type": "crypto"},
+    "okx":        {"label": "OKX",             "type": "crypto"},
+    "bitget":     {"label": "Bitget",          "type": "crypto"},
+    "kucoin":     {"label": "KuCoin",          "type": "crypto"},
+    "gate":       {"label": "Gate.io",         "type": "crypto"},
+    "htx":        {"label": "HTX",             "type": "crypto"},
+    "bitmex":     {"label": "BitMEX",          "type": "crypto"},
+    "mt5":        {"label": "MetaTrader 5",    "type": "forex"},
+    "mt4":        {"label": "MetaTrader 4",    "type": "forex"},
+    "tradingview": {"label": "TradingView",    "type": "chart"},
+    "deriv":      {"label": "Deriv",           "type": "binary"},
+    "pocket":     {"label": "Pocket Option",   "type": "binary"},
+    "quotex":     {"label": "Quotex",          "type": "binary"},
+    "olymp":      {"label": "Olymp Trade",     "type": "binary"},
+    "binomo":     {"label": "Binomo",          "type": "binary"},
+    "other":      {"label": "Другое",          "type": "other"},
+}
+
+# Подсказки для промта в зависимости от типа платформы
+EXCHANGE_TYPE_HINTS = {
+    "crypto": "Криптобиржа: учти funding rate, open interest, ордербук, тип контракта (спот/перпетуал/фьючерс), тикер вида BTCUSDT.",
+    "forex": "Форекс-терминал (MT4/MT5): учти Bid/Ask спред, торговые сессии (Азия/Европа/Америка), серверное время брокера, символы вида EURUSD, XAUUSD. Свечи H1/H4 важнее мелких ТФ из-за спреда и свопов.",
+    "chart": "TradingView-график: учти, что данные агрегированы, время может быть в UTC/локальном, доступны объекты рисунка (трендлайны, фибоначчи).",
+    "binary": "Бинарные опционы: вход только по экспайру, рекомендуй экспайр = 3-5 свечей текущего TF, учитывай % выплат и OTC-котировки (OTC торгуется вне реального рынка). Обязательно заполни binary_setup.",
+    "auto": "Платформа не указана — определи биржу по интерфейсу скриншота и учти её особенности.",
+    "other": "Платформа нестандартная — определи по интерфейсу скриншота.",
+}
+
+# Активы MT5/форекс-скриншотов → yfinance-тикер (для рыночного контекста)
+FOREX_SCREEN_ASSETS = {
+    "eurusd": ("EURUSD=X", "EUR/USD"), "gbpusd": ("GBPUSD=X", "GBP/USD"),
+    "usdjpy": ("USDJPY=X", "USD/JPY"), "usdchf": ("USDCHF=X", "USD/CHF"),
+    "usdcad": ("USDCAD=X", "USD/CAD"), "audusd": ("AUDUSD=X", "AUD/USD"),
+    "nzdusd": ("NZDUSD=X", "NZD/USD"), "eurgbp": ("EURGBP=X", "EUR/GBP"),
+    "eurjpy": ("EURJPY=X", "EUR/JPY"), "gbpjpy": ("GBPJPY=X", "GBP/JPY"),
+    "xauusd": ("GC=F", "Золото"), "xagusd": ("SI=F", "Серебро"),
+    "btcusd": ("BTC-USD", "BTC/USD"), "ethusd": ("ETH-USD", "ETH/USD"),
+    "aapl": ("AAPL", "Apple"), "tsla": ("TSLA", "Tesla"),
+    "nvda": ("NVDA", "NVIDIA"), "msft": ("MSFT", "Microsoft"),
+}
+
+
 @app.post("/api/analyze-chart")
 async def analyze_chart(
     request: Request,
     image: UploadFile = File(...),
     timeframe: str = Form("auto"),
+    exchange: str = Form("auto"),
     use_knowledge: str = Form("true"),
     preferences: str = Form(""),
 ):
@@ -163,33 +226,76 @@ async def analyze_chart(
     # Санитизация пожеланий (анти-prompt-injection)
     preferences = sanitize_input(preferences)
 
+    # Профиль выбранной биржи/платформы
+    exch_key = (exchange or "auto").strip().lower()
+    exch = EXCHANGE_PROFILES.get(exch_key, EXCHANGE_PROFILES["auto"])
+    exch_key = next((k for k, v in EXCHANGE_PROFILES.items() if v is exch), "auto")
+
     tf_map = {"Авто": "auto", "S5": "5s", "S10": "10s", "S15": "15s", "S30": "30s", "M1": "1m", "M5": "5m", "M15": "15m", "M30": "30m", "H1": "1h", "H4": "4h", "D1": "1d"}
     pref_tf = tf_map.get(timeframe, "auto")
 
     # Определяем актив ТОЛЬКО если пользователь явно указал
+    prefs_lower = preferences.lower()
+    prefs_compact = prefs_lower.replace("/", "").replace("-", "").replace(" ", "")
     asset_query = None
-    if preferences.strip():
-        prefs_lower = preferences.lower()
-        for sym in ["btc", "eth", "sol", "xrp", "doge", "ada", "dot", "avax", "link", "ltc", "trx", "ton", "sui", "bnb", "pepe"]:
-            if sym in prefs_lower:
-                asset_query = sym
+    yf_query = None  # (yf_ticker, display) для forex/stocks-скриншотов
+    for sym in ["btc", "eth", "sol", "xrp", "doge", "ada", "dot", "avax", "link", "ltc", "trx", "ton", "sui", "bnb", "pepe"]:
+        if sym in prefs_compact:
+            asset_query = sym
+            break
+    if not asset_query:
+        for sym_key, (yf_ticker, display) in FOREX_SCREEN_ASSETS.items():
+            if sym_key in prefs_compact:
+                yf_query = (yf_ticker, display)
                 break
 
     # ─── Параллельная загрузка: контекст с биржи + база знаний ───
     async def _load_market_context() -> tuple[list[str], dict | None]:
-        """Свечи + индикаторы с биржи. CPU-расчёт индикаторов — в отдельном потоке."""
-        if not asset_query:
-            return [], None
+        """Свечи + индикаторы с выбранной биржи. CPU-расчёт — в отдельном потоке."""
         try:
-            candles = await fetch_candles_for_analysis(asset_query, pref_tf)
+            # Форекс/акции (MT5, TradingView) — контекст через yfinance
+            if not asset_query and yf_query:
+                yf_ticker, display = yf_query
+                yf_tf = pref_tf if pref_tf in YF_INTERVAL_MAP else "1h"
+                candles = await _fetch_yfinance_candles(yf_ticker, yf_tf)
+                if not candles or len(candles) < 30:
+                    return [], None
+                ind = await asyncio.to_thread(calculate_all, candles)
+                if not ind or "error" in ind:
+                    return [], None
+                parts = [
+                    "═══ ДОПОЛНИТЕЛЬНЫЙ КОНТЕКСТ (только для справки) ═══",
+                    f"Инструмент: {display} · платформа: {exch['label']}",
+                    "ГЛАВНЫЙ источник — скриншот. Сверяй прочитанные цены с этими данными.",
+                ]
+                last = candles[-1]
+                if last.get("open"):
+                    chg = ((last["close"] - last["open"]) / last["open"] * 100)
+                    parts.append(f"Текущая цена: {last['close']:,.4f} ({'+' if chg >= 0 else ''}{chg:.2f}% за свечу)")
+                rsi_v = ind.get("rsi", {}).get("value")
+                ema_t = ind.get("ema_trend")
+                adx_v = ind.get("adx", {}).get("adx")
+                if rsi_v: parts.append(f"RSI(14) = {rsi_v}")
+                if ema_t: parts.append(f"EMA Trend: {ema_t}")
+                if adx_v: parts.append(f"ADX = {adx_v}")
+                parts.append("═══════════════════════════════════════════════════════════════")
+                return parts, ind
+
+            if not asset_query:
+                return [], None
+
+            # Крипто: свечи с ВЫБРАННОЙ биржи (binance/bybit/okx), иначе Binance
+            fetch_exchange = exch_key if exch["type"] == "crypto" and exch_key in ("binance", "bybit", "okx") else "binance"
+            candles = await fetch_candles_for_platform(asset_query, pref_tf, fetch_exchange)
             if not candles:
                 return [], None
             ind = await asyncio.to_thread(calculate_all, candles)
             if not ind or "error" in ind:
                 return [], None
+            src_label = exch["label"] if fetch_exchange == exch_key else "Binance"
             parts = [
                 "═══ ДОПОЛНИТЕЛЬНЫЙ КОНТЕКСТ С БИРЖИ (только для справки) ═══",
-                f"Актив: {asset_query.upper()}/USDT (Binance)",
+                f"Актив: {asset_query.upper()}/USDT ({src_label})",
                 "Эти данные загружены автоматически. ГЛАВНЫЙ источник — скриншот.",
                 "Сравни скриншот с этими данными для верификации.",
             ]
@@ -216,12 +322,28 @@ async def analyze_chart(
         search_q = " ".join([preferences or "", "chart analysis support resistance trend indicators", pref_tf])
         return await asyncio.to_thread(retrieve_relevant_knowledge, search_q)
 
-    (real_data_parts, indicator_data), knowledge_text = await asyncio.gather(
-        _load_market_context(), _load_knowledge(),
+    async def _load_price_summary() -> dict | None:
+        """Цены одного актива на всех криптобиржах — параллельно с контекстом."""
+        if not asset_query:
+            return None
+        try:
+            prices = await fetch_exchange_prices(asset_query)
+        except Exception:
+            return None
+        summary = summarize_prices(prices, selected=exch_key)
+        if summary:
+            summary["symbol"] = f"{asset_query.upper()}/USDT"
+        return summary
+
+    (real_data_parts, indicator_data), knowledge_text, price_summary = await asyncio.gather(
+        _load_market_context(), _load_knowledge(), _load_price_summary(),
     )
 
     # Компактный user-текст: детальная инструкция чтения уже в CHART_VISION_PROMPT
-    user_parts = []
+    user_parts = [
+        f"БИРЖА/ПЛАТФОРМА (выбрана пользователем): {exch['label']}",
+        EXCHANGE_TYPE_HINTS.get(exch["type"], EXCHANGE_TYPE_HINTS["auto"]),
+    ]
     if preferences.strip():
         user_parts.append(f"Пожелания пользователя: {preferences.strip()}")
     if pref_tf != "auto":
@@ -229,16 +351,25 @@ async def analyze_chart(
     user_text = "\n".join(user_parts)
     if real_data_parts:
         user_text += "\n\n" + "\n".join(real_data_parts)
+    if price_summary:
+        user_text += "\n\n" + format_price_comparison(price_summary)
+        user_text += "\nЕсли расхождение цен >0.05% — обязательно упомяни это в exchange_context."
     if knowledge_text:
         user_text += "\n\n" + knowledge_text
-    user_text += "\n\nПроанализируй скриншот и дай рекомендацию в формате JSON."
+    user_text += "\n\nПроанализируй скриншот и дай рекомендацию в формате JSON. Заполни ВСЕ пункты detailed_analysis и screenshot_reading."
 
     try:
-        raw_out = await call_openrouter(CHART_VISION_PROMPT, user_text, raw)
+        raw_out = await call_openrouter(CHART_VISION_PROMPT, user_text, raw, max_tokens=3400)
         data = parse_json_response(raw_out)
     except Exception as e:
         logger.error("Analyze chart failed: %s", e)
         raise HTTPException(500, f"AI недоступен: {e}")
+
+    # Профиль биржи — в ответ, чтобы фронтенд показывал контекст
+    data["exchange"] = exch["label"]
+    data["exchange_type"] = exch["type"]
+    if price_summary:
+        data["exchange_prices"] = price_summary
 
     # Добавляем рассчитанные индикаторы в ответ для фронтенда (если были загружены)
     if asset_query and indicator_data and "error" not in indicator_data:
@@ -266,9 +397,27 @@ async def analyze_chart(
             "pivots": indicator_data.get("pivots", {}),
         }
 
-    save_to_history("chart", f"Анализ графика (скриншот)", json.dumps(data, ensure_ascii=False))
-    logger.info("Chart analyzed: confidence=%s", data.get("confidence"))
+    save_to_history("chart", f"Анализ графика ({exch['label']})", json.dumps(data, ensure_ascii=False))
+    logger.info("Chart analyzed: exchange=%s tf=%s confidence=%s", exch["label"], pref_tf, data.get("confidence"))
     return JSONResponse(data)
+
+
+# ─── Сравнение цен между биржами ─────────────────────────────
+
+@app.get("/api/exchange-prices")
+async def exchange_prices_endpoint(request: Request, symbol: str = "btc"):
+    """Цены одного символа сразу на всех биржах + разница между ними."""
+    _check_rate(request)
+    clean = "".join(ch for ch in symbol if ch.isalnum())[:16].lower() or "btc"
+    try:
+        prices = await fetch_exchange_prices(clean)
+    except Exception as e:
+        raise HTTPException(500, f"Не удалось получить цены: {e}")
+    summary = summarize_prices(prices)
+    if not summary:
+        raise HTTPException(404, f"Нет котировок по символу {clean.upper()} на биржах")
+    summary["symbol"] = f"{clean.upper()}/USDT"
+    return JSONResponse(summary)
 
 
 # ─── Рекомендации ────────────────────────────────────────────
@@ -598,11 +747,17 @@ async def get_signal(request: Request, req: SignalRequest):
     if not candles or len(candles) < 30:
         raise HTTPException(400, f"Недостаточно данных для {symbol_name}. Нужно минимум 30 свечей.")
 
-    # Параллельно: индикаторы + Investing.com
+    # Параллельно: индикаторы + Investing.com + цены других бирж
     indicator_task = asyncio.to_thread(calculate_all, candles)
     investing_task = _fetch_investing_analysis(clean_symbol, category)
 
-    indicator_data, investing_text = await asyncio.gather(indicator_task, investing_task)
+    async def _empty_prices() -> dict:
+        return {}
+
+    prices_task = fetch_exchange_prices(clean_symbol) if is_crypto else _empty_prices()
+
+    indicator_data, investing_text, prices = await asyncio.gather(
+        indicator_task, investing_task, prices_task)
 
     if "error" in indicator_data:
         raise HTTPException(500, f"Ошибка расчёта индикаторов: {indicator_data['error']}")
@@ -652,6 +807,11 @@ async def get_signal(request: Request, req: SignalRequest):
     data["category"] = category
     data["pair"] = display_name
     data["exchanges"] = active_exchanges
+    if prices:
+        price_summary = summarize_prices(prices)
+        if price_summary:
+            price_summary["symbol"] = display_name
+            data["exchange_prices"] = price_summary
 
     save_to_history("signal", f"Сигнал {display_name}/{timeframe}", json.dumps(data, ensure_ascii=False))
     logger.info("Signal generated: %s %s %s conf=%s%% exchanges=%s", category, display_name, timeframe, data.get("confidence", 0), active_exchanges)
@@ -852,7 +1012,7 @@ async def signal_history(limit: int = 20):
 @app.get("/api/status")
 async def api_status():
     """Статус доступности внешних сервисов."""
-    from api.exchange import fetch_ohlcv
+    from api.exchange import fetch_ohlcv, fetch_ohlcv_exchange
 
     async def _check(name, coro):
         try:
@@ -864,8 +1024,11 @@ async def api_status():
     results = await asyncio.gather(
         _check("newsapi", search_news("test")),
         _check("binance", fetch_ohlcv("BTCUSDT", "1m", limit=2)),
+        _check("bybit", fetch_ohlcv_exchange("BTC", "1m", limit=2, exchange="bybit")),
+        _check("okx", fetch_ohlcv_exchange("BTC", "1m", limit=2, exchange="okx")),
         _check("openrouter", call_openrouter(
-            "You are a status checker.", "Reply with exactly: ok")),
+            "You are a status checker. Reply with valid JSON only.",
+            'Return {"status": "ok"}', max_tokens=50)),
     )
     return {"services": results}
 

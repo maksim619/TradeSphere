@@ -2,6 +2,7 @@
 # TradeSphere — загрузка свечей OHLCV с Binance (без API-ключа)
 # ═══════════════════════════════════════════════════════════════
 
+import asyncio
 import aiohttp
 import time
 
@@ -47,9 +48,18 @@ TF_MAP = {
 
 
 def resolve_symbol(query: str) -> str:
-    q = query.strip().lower().replace("/", "").replace("-usdt", "")
+    """Нормализует запрос в символ биржи: btc → BTCUSDT, BTC/USDT → BTCUSDT,
+    BTCUSDT.P (перпетуал Bybit) → BTCUSDT."""
+    q = query.strip().lower().replace("/", "").replace("-", "").replace(" ", "")
+    q = q.split(".")[0]           # BTCUSDT.P → btcusdt
+    if q.endswith("perp"):
+        q = q[:-4]
+    if not q:
+        return "BTCUSDT"
     if q in SYMBOL_MAP:
         return SYMBOL_MAP[q]
+    if q.endswith("usdt"):
+        return q.upper()
     return q.upper() + "USDT"
 
 
@@ -87,6 +97,198 @@ async def fetch_candles_for_analysis(symbol: str, timeframe: str = "auto") -> li
     """Загружает свечи, оптимальные для заданного таймфрейма."""
     interval, limit = TF_MAP.get(timeframe, ("5m", 100))
     return await fetch_ohlcv(symbol, interval, limit)
+
+
+# ─── Мультибиржевой фетчер (Binance / Bybit / OKX) ───────────
+
+BYBIT_INTERVALS = {"1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "4h": "240", "1d": "D"}
+OKX_INTERVALS = {"1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m", "1h": "1H", "4h": "4H", "1d": "1D"}
+
+
+async def fetch_ohlcv_exchange(symbol: str, interval: str = "5m", limit: int = 100,
+                               exchange: str = "binance") -> list[dict]:
+    """Загружает свечи с указанной биржи (binance | bybit | okx). Fallback — Binance."""
+    exchange = (exchange or "binance").lower()
+    if exchange == "binance":
+        return await fetch_ohlcv(symbol, interval, limit)
+
+    sym = resolve_symbol(symbol)
+    session = get_session()
+    try:
+        if exchange == "bybit":
+            url = "https://api.bybit.com/v5/market/kline"
+            params = {"category": "spot", "symbol": sym,
+                      "interval": BYBIT_INTERVALS.get(interval, "5"), "limit": limit}
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status != 200:
+                    return await fetch_ohlcv(symbol, interval, limit)
+                raw = await resp.json()
+            rows = (raw.get("result") or {}).get("list") or []
+            candles = [{
+                "time": int(k[0]), "open": float(k[1]), "high": float(k[2]),
+                "low": float(k[3]), "close": float(k[4]), "volume": float(k[5]),
+            } for k in rows if len(k) >= 6]
+            candles.reverse()  # Bybit отдаёт новые свечи первыми
+        elif exchange == "okx":
+            url = "https://www.okx.com/api/v5/market/candles"
+            params = {"instId": sym.replace("USDT", "-USDT"),
+                      "bar": OKX_INTERVALS.get(interval, "5m"), "limit": limit}
+            async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                if resp.status != 200:
+                    return await fetch_ohlcv(symbol, interval, limit)
+                raw = await resp.json()
+            rows = raw.get("data") or []
+            candles = [{
+                "time": int(k[0]), "open": float(k[1]), "high": float(k[2]),
+                "low": float(k[3]), "close": float(k[4]), "volume": float(k[5]),
+            } for k in rows if len(k) >= 6]
+            candles.reverse()  # OKX тоже новые первыми
+        else:
+            return await fetch_ohlcv(symbol, interval, limit)
+    except Exception:
+        return await fetch_ohlcv(symbol, interval, limit)
+
+    if not candles:
+        return await fetch_ohlcv(symbol, interval, limit)
+    return candles
+
+
+async def fetch_candles_for_platform(symbol: str, timeframe: str = "auto",
+                                     exchange: str = "binance") -> list[dict]:
+    """Свечи для анализа скриншота с учётом выбранной биржи пользователя."""
+    interval, limit = TF_MAP.get(timeframe, ("5m", 100))
+    # Секундные ТФ существуют только у некоторых платформ (Pocket Option и т.п.) —
+    # публичные криптобиржи их не отдают, берём минутные.
+    if interval.endswith("s"):
+        interval = "1m"
+        limit = 60
+    return await fetch_ohlcv_exchange(symbol, interval, limit, exchange)
+
+
+# ─── Сравнение цен между биржами ────────────────────────────
+
+EXCHANGE_LABELS = {
+    "binance": "Binance", "bybit": "Bybit", "okx": "OKX",
+    "bitget": "Bitget", "kucoin": "KuCoin", "gate": "Gate.io", "htx": "HTX",
+}
+PRICE_EXCHANGES = tuple(EXCHANGE_LABELS)
+
+
+async def fetch_price(symbol: str, exchange: str) -> float | None:
+    """Текущая цена спота на указанной бирже. None — если биржа недоступна."""
+    sym = resolve_symbol(symbol)
+    exchange = (exchange or "").lower()
+    if exchange not in EXCHANGE_LABELS:
+        return None
+    session = get_session()
+    url, params = "", {}
+    try:
+        if exchange == "binance":
+            url, params = "https://api.binance.com/api/v3/ticker/price", {"symbol": sym}
+        elif exchange == "bybit":
+            url = "https://api.bybit.com/v5/market/tickers"
+            params = {"category": "spot", "symbol": sym}
+        elif exchange == "okx":
+            url = "https://www.okx.com/api/v5/market/ticker"
+            params = {"instId": sym.replace("USDT", "-USDT")}
+        elif exchange == "bitget":
+            url = "https://api.bitget.com/api/v2/spot/market/ticker"
+            params = {"symbol": sym}
+        elif exchange == "kucoin":
+            url = "https://api.kucoin.com/api/v1/market/orderLevel1"
+            params = {"symbol": sym.replace("USDT", "-USDT")}
+        elif exchange == "gate":
+            url = "https://api.gateio.ws/api/v4/spot/ticker"
+            pair = sym[:-4] + "_USDT" if sym.endswith("USDT") else sym
+            params = {"currency_pair": pair}
+        elif exchange == "htx":
+            url = "https://api.huobi.pro/market/detail/merged"
+            params = {"symbol": sym.lower()}
+
+        async with session.get(url, params=params,
+                               timeout=aiohttp.ClientTimeout(total=8)) as resp:
+            if resp.status != 200:
+                return None
+            raw = await resp.json()
+
+        if exchange == "binance":
+            return float(raw["price"])
+        if exchange == "bybit":
+            rows = (raw.get("result") or {}).get("list") or []
+            return float(rows[0]["lastPrice"]) if rows else None
+        if exchange == "okx":
+            rows = raw.get("data") or []
+            return float(rows[0]["last"]) if rows else None
+        if exchange == "bitget":
+            return float(raw["data"]["lastPr"])
+        if exchange == "kucoin":
+            return float(raw["price"])
+        if exchange == "gate":
+            rows = raw if isinstance(raw, list) else []
+            return float(rows[0]["last"]) if rows else None
+        if exchange == "htx":
+            return float(raw["tick"]["close"])
+    except Exception:
+        return None
+    return None
+
+
+async def fetch_exchange_prices(symbol: str,
+                                exchanges: tuple = PRICE_EXCHANGES) -> dict[str, float]:
+    """Цены одного символа на всех указанных биржах параллельно.
+    Возвращает {"binance": 78471.2, "bybit": 78463.1, ...} (только успешные)."""
+    results = await asyncio.gather(
+        *(fetch_price(symbol, ex) for ex in exchanges)
+    )
+    return {ex: price for ex, price in zip(exchanges, results) if price}
+
+
+def _fmt_price(p: float) -> str:
+    if p >= 1:
+        return f"{p:,.2f}"
+    text = f"{p:.8f}".rstrip("0")
+    return text if text else str(p)
+
+
+def summarize_prices(prices: dict[str, float], selected: str | None = None) -> dict | None:
+    """Структурированное сравнение: цены по биржам, разница, средняя."""
+    if not prices:
+        return None
+    order = [ex for ex in PRICE_EXCHANGES if ex in prices]
+    if not order:
+        return None
+    labeled = {EXCHANGE_LABELS[ex]: round(prices[ex], 8) for ex in order}
+    hi_ex = max(order, key=lambda e: prices[e])
+    lo_ex = min(order, key=lambda e: prices[e])
+    diff = prices[hi_ex] - prices[lo_ex]
+    pct = (diff / prices[lo_ex] * 100) if prices[lo_ex] else 0.0
+    return {
+        "prices": labeled,
+        "selected": EXCHANGE_LABELS.get(selected) if selected in prices else None,
+        "highest": EXCHANGE_LABELS[hi_ex],
+        "lowest": EXCHANGE_LABELS[lo_ex],
+        "diff_abs": round(diff, 8),
+        "diff_pct": round(pct, 4),
+        "avg": round(sum(prices[e] for e in order) / len(order), 8),
+        "count": len(order),
+    }
+
+
+def format_price_comparison(summary: dict) -> str:
+    """Текстовый блок сравнения цен — для промта AI."""
+    lines = ["═══ СРАВНЕНИЕ ЦЕН НА БИРЖАХ (на момент запроса) ═══"]
+    for name, price in summary["prices"].items():
+        mark = " ← ВЫБРАНА ПОЛЬЗОВАТЕЛЕМ" if summary.get("selected") == name else ""
+        lines.append(f"{name}: {_fmt_price(price)}{mark}")
+    lines.append(
+        f"Разница (макс {summary['highest']} − мин {summary['lowest']}): "
+        f"{_fmt_price(summary['diff_abs'])} = {summary['diff_pct']:.3f}% "
+        f"· средняя {_fmt_price(summary['avg'])}"
+    )
+    lines.append("Норма для крупных бирж — до 0.05%; большее расхождение = "
+                 "узкая ликвидность, разные сети/токены или локальный арбитраж.")
+    lines.append("═══════════════════════════════════════════════════════════════")
+    return "\n".join(lines)
 
 
 def format_candles_summary(candles: list[dict], timeframe: str) -> str:
