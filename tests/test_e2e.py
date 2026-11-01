@@ -24,9 +24,12 @@ def _assert_chart_shape(d: dict, expected_exchange: str | None = None):
     sr = d.get("screenshot_reading")
     assert isinstance(sr, dict), "нет screenshot_reading"
     for f in ("platform", "current_price", "price_axis", "indicators",
-              "oscillators", "supports", "resistances", "last_candles"):
+              "supports", "resistances", "last_candles"):
         assert f in sr, f"screenshot_reading без {f}"
     assert sr["supports"] and sr["resistances"], "уровни не прочитаны"
+    # oscillators — опционально: панель осцилляторов может отсутствовать на скриншоте
+    if "oscillators" in sr:
+        assert isinstance(sr["oscillators"], list)
 
     da = d.get("detailed_analysis")
     assert isinstance(da, dict), "нет detailed_analysis"
@@ -100,7 +103,7 @@ class TestSmoke:
         assert services.get("bybit") == "ok", services
 
     def test_exchange_prices_endpoint(self, client):
-        """Цены одной монеты сразу на нескольких биржах + разница."""
+        """Цены монеты сразу на нескольких биржах: спот + перпетуал + разница."""
         r = client.get("/api/exchange-prices", params={"symbol": "btc"})
         assert r.status_code == 200, r.text[:300]
         d = r.json()
@@ -113,6 +116,18 @@ class TestSmoke:
         assert d["highest"] and d["lowest"]
         vals = list(d["prices"].values())
         assert (max(vals) - min(vals)) / min(vals) < 0.02, "цены бирж разошлись >2%"
+        # блок перпетуала (контракты — как в терминале)
+        perp = d.get("perp")
+        assert perp, "нет блока perp"
+        assert perp["market"] == "perp"
+        assert len(perp["prices"]) >= 2, perp["prices"]
+
+    def test_exchange_prices_spot_only_param(self, client):
+        r = client.get("/api/exchange-prices", params={"symbol": "eth", "market": "spot"})
+        assert r.status_code == 200
+        d = r.json()
+        assert d["market"] == "spot"
+        assert "perp" not in d
 
     def test_exchange_prices_unknown_symbol_404(self, client):
         r = client.get("/api/exchange-prices", params={"symbol": "qqqzzz999"})
@@ -154,6 +169,11 @@ class TestAnalyzeChart:
         assert len(ep["prices"]) >= 2, ep["prices"]
         assert ep["selected"] == "Bybit"
         assert ep["diff_pct"] >= 0
+        # перпетуал — как в терминале трейдера
+        epp = d.get("exchange_prices_perp")
+        assert epp, "нет exchange_prices_perp"
+        assert epp["market"] == "perp"
+        assert len(epp["prices"]) >= 2, epp["prices"]
         assert "bybit" in (d["screenshot_reading"]["platform"] or "").lower() or \
                d["decision"] in ("BUY", "SELL", "WAIT")
 
@@ -202,16 +222,34 @@ class TestOtherAIEndpoints:
     def test_signal(self, client):
         r = client.post(
             "/api/signal",
-            json={"symbol": "BTC/USDT", "category": "crypto", "timeframe": "5m"},
+            json={"symbol": "BTC/USDT", "category": "crypto", "timeframe": "5m",
+                  "exchange": "bybit"},
         )
         assert r.status_code == 200, r.text[:500]
         d = r.json()
         assert "signal" in d
         assert d.get("pair")
         assert isinstance(d.get("indicators"), dict)
-        # крипто-сигнал несёт сравнение цен бирж
+        # выбор биржи применён
+        assert d["exchange"] == "Bybit"
+        assert d["exchange_type"] == "crypto"
+        # крипто-сигнал несёт сравнение цен бирж (выбранная помечена)
         ep = d.get("exchange_prices")
         assert ep and len(ep["prices"]) >= 2, "нет exchange_prices в сигнале"
+        assert ep["selected"] == "Bybit"
+        # спот + перпетуал
+        epp = d.get("exchange_prices_perp")
+        assert epp and epp["market"] == "perp", "нет exchange_prices_perp в сигнале"
+        assert len(epp["prices"]) >= 2
+
+    def test_signal_default_exchange_is_auto(self, client):
+        r = client.post(
+            "/api/signal",
+            json={"symbol": "ETH/USDT", "category": "crypto", "timeframe": "15m"},
+        )
+        assert r.status_code == 200, r.text[:500]
+        d = r.json()
+        assert d["exchange"] == "Автоопределение"
 
     def test_consult(self, client):
         r = client.post(

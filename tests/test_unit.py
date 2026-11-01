@@ -254,6 +254,37 @@ class TestIndicators:
         assert isinstance(ind, dict)
 
 
+# ─── Сигналы: выбор биржи ───────────────────────────────────
+
+class TestSignalRequestExchange:
+    def test_exchange_field_default(self):
+        from web_app import SignalRequest
+        req = SignalRequest(symbol="BTC/USDT")
+        assert req.exchange == "auto"
+
+    def test_exchange_field_accepted(self):
+        from web_app import SignalRequest
+        for key in ("binance", "bybit", "okx", "mt5", "quotex", "auto"):
+            req = SignalRequest(symbol="BTC/USDT", exchange=key)
+            assert req.exchange == key
+
+    def test_exchange_resolves_through_profiles(self):
+        from web_app import EXCHANGE_PROFILES, SignalRequest
+        req = SignalRequest(symbol="BTC/USDT", exchange="bybit")
+        exch = EXCHANGE_PROFILES.get(req.exchange, EXCHANGE_PROFILES["auto"])
+        assert exch["label"] == "Bybit"
+        unknown = SignalRequest(symbol="BTC/USDT", exchange="no_such")
+        exch2 = EXCHANGE_PROFILES.get(unknown.exchange, EXCHANGE_PROFILES["auto"])
+        assert exch2["type"] == "auto"
+
+    def test_exchange_length_limit(self):
+        import pytest
+        from pydantic import ValidationError
+        from web_app import SignalRequest
+        with pytest.raises(ValidationError):
+            SignalRequest(symbol="BTC/USDT", exchange="x" * 21)
+
+
 # ─── Сравнение цен между биржами ────────────────────────────
 
 class TestPriceComparison:
@@ -276,6 +307,26 @@ class TestPriceComparison:
     def test_summarize_empty_returns_none(self):
         from api.exchange import summarize_prices
         assert summarize_prices({}) is None
+
+    def test_summarize_market_field(self):
+        from api.exchange import summarize_prices
+        spot = summarize_prices({"binance": 100.0, "bybit": 99.5}, market="spot")
+        perp = summarize_prices({"binance": 100.2, "bybit": 99.7}, market="perp")
+        assert spot["market"] == "spot"
+        assert perp["market"] == "perp"
+
+    def test_format_block_titles_markets(self):
+        from api.exchange import format_price_comparison, summarize_prices
+        spot_text = format_price_comparison(summarize_prices({"binance": 100.0}, market="spot"))
+        perp_text = format_price_comparison(summarize_prices({"binance": 100.0}, market="perp"))
+        assert "СПОТ" in spot_text
+        assert "ПЕРПЕТУАЛ" in perp_text
+
+    def test_perp_exchanges_subset(self):
+        from api.exchange import PERP_EXCHANGES, PRICE_EXCHANGES
+        assert set(PERP_EXCHANGES) <= set(PRICE_EXCHANGES)
+        assert "bybit" in PERP_EXCHANGES and "okx" in PERP_EXCHANGES
+        assert "kucoin" not in PERP_EXCHANGES  # нет USDT-перпетуала
 
     def test_summarize_selected_exchange(self):
         from api.exchange import summarize_prices

@@ -284,18 +284,22 @@ async def analyze_chart(
             if not asset_query:
                 return [], None
 
-            # Крипто: свечи с ВЫБРАННОЙ биржи (binance/bybit/okx), иначе Binance
+            # Крипто: свечи с ВЫБРАННОЙ биржи (binance/bybit/okx), иначе Binance.
+            # Для выбранных криптобирж берём перпетуал — как его видит трейдер в терминале
+            # (цена на споте отличается от контракта на basis).
             fetch_exchange = exch_key if exch["type"] == "crypto" and exch_key in ("binance", "bybit", "okx") else "binance"
-            candles = await fetch_candles_for_platform(asset_query, pref_tf, fetch_exchange)
+            market = "perp" if fetch_exchange == exch_key else "spot"
+            candles = await fetch_candles_for_platform(asset_query, pref_tf, fetch_exchange, market=market)
             if not candles:
                 return [], None
             ind = await asyncio.to_thread(calculate_all, candles)
             if not ind or "error" in ind:
                 return [], None
             src_label = exch["label"] if fetch_exchange == exch_key else "Binance"
+            market_note = " · перпетуал" if market == "perp" else ""
             parts = [
                 "═══ ДОПОЛНИТЕЛЬНЫЙ КОНТЕКСТ С БИРЖИ (только для справки) ═══",
-                f"Актив: {asset_query.upper()}/USDT ({src_label})",
+                f"Актив: {asset_query.upper()}/USDT ({src_label}{market_note})",
                 "Эти данные загружены автоматически. ГЛАВНЫЙ источник — скриншот.",
                 "Сравни скриншот с этими данными для верификации.",
             ]
@@ -323,17 +327,27 @@ async def analyze_chart(
         return await asyncio.to_thread(retrieve_relevant_knowledge, search_q)
 
     async def _load_price_summary() -> dict | None:
-        """Цены одного актива на всех криптобиржах — параллельно с контекстом."""
+        """Цены актива на всех биржах: спот + перпетуал — параллельно с контекстом.
+        Трейдеры на Bybit/Binance/OKX видят в терминале контракты, поэтому
+        сравнивать нужно оба рынка — иначе цифры расходятся с экраном трейдера."""
         if not asset_query:
             return None
         try:
-            prices = await fetch_exchange_prices(asset_query)
+            spot_prices, perp_prices = await asyncio.gather(
+                fetch_exchange_prices(asset_query, market="spot"),
+                fetch_exchange_prices(asset_query, market="perp"),
+            )
         except Exception:
             return None
-        summary = summarize_prices(prices, selected=exch_key)
-        if summary:
-            summary["symbol"] = f"{asset_query.upper()}/USDT"
-        return summary
+        spot = summarize_prices(spot_prices, selected=exch_key, market="spot")
+        perp = summarize_prices(perp_prices, selected=exch_key, market="perp")
+        if not spot and not perp:
+            return None
+        if spot:
+            spot["symbol"] = f"{asset_query.upper()}/USDT"
+        if perp:
+            perp["symbol"] = f"{asset_query.upper()}/USDT"
+        return {"spot": spot, "perp": perp}
 
     (real_data_parts, indicator_data), knowledge_text, price_summary = await asyncio.gather(
         _load_market_context(), _load_knowledge(), _load_price_summary(),
@@ -352,8 +366,10 @@ async def analyze_chart(
     if real_data_parts:
         user_text += "\n\n" + "\n".join(real_data_parts)
     if price_summary:
-        user_text += "\n\n" + format_price_comparison(price_summary)
-        user_text += "\nЕсли расхождение цен >0.05% — обязательно упомяни это в exchange_context."
+        blocks = [format_price_comparison(s) for s in (price_summary.get("spot"), price_summary.get("perp")) if s]
+        if blocks:
+            user_text += "\n\n" + "\n\n".join(blocks)
+            user_text += "\nСпот и перпетуал отличаются на basis — сверяй цену со скриншотом по тому рынку, что на нём нарисован. Если расхождение цен >0.05% — обязательно упомяни это в exchange_context."
     if knowledge_text:
         user_text += "\n\n" + knowledge_text
     user_text += "\n\nПроанализируй скриншот и дай рекомендацию в формате JSON. Заполни ВСЕ пункты detailed_analysis и screenshot_reading."
@@ -368,8 +384,10 @@ async def analyze_chart(
     # Профиль биржи — в ответ, чтобы фронтенд показывал контекст
     data["exchange"] = exch["label"]
     data["exchange_type"] = exch["type"]
-    if price_summary:
-        data["exchange_prices"] = price_summary
+    if price_summary and price_summary.get("spot"):
+        data["exchange_prices"] = price_summary["spot"]
+    if price_summary and price_summary.get("perp"):
+        data["exchange_prices_perp"] = price_summary["perp"]
 
     # Добавляем рассчитанные индикаторы в ответ для фронтенда (если были загружены)
     if asset_query and indicator_data and "error" not in indicator_data:
@@ -405,19 +423,41 @@ async def analyze_chart(
 # ─── Сравнение цен между биржами ─────────────────────────────
 
 @app.get("/api/exchange-prices")
-async def exchange_prices_endpoint(request: Request, symbol: str = "btc"):
-    """Цены одного символа сразу на всех биржах + разница между ними."""
+async def exchange_prices_endpoint(request: Request, symbol: str = "btc",
+                                   market: str = "both"):
+    """Цены символа на всех биржах + разница. market: spot | perp | both."""
     _check_rate(request)
     clean = "".join(ch for ch in symbol if ch.isalnum())[:16].lower() or "btc"
+    market = market if market in ("spot", "perp", "both") else "both"
     try:
-        prices = await fetch_exchange_prices(clean)
+        spot_task = fetch_exchange_prices(clean, market="spot")
+        perp_task = fetch_exchange_prices(clean, market="perp")
+        if market == "spot":
+            spot_prices, perp_prices = await spot_task, {}
+            await perp_task  # отбрасываем
+        elif market == "perp":
+            await spot_task
+            spot_prices, perp_prices = {}, await perp_task
+        else:
+            spot_prices, perp_prices = await asyncio.gather(spot_task, perp_task)
     except Exception as e:
         raise HTTPException(500, f"Не удалось получить цены: {e}")
-    summary = summarize_prices(prices)
-    if not summary:
+
+    spot = summarize_prices(spot_prices, market="spot")
+    perp = summarize_prices(perp_prices, market="perp")
+    if not spot and not perp:
         raise HTTPException(404, f"Нет котировок по символу {clean.upper()} на биржах")
-    summary["symbol"] = f"{clean.upper()}/USDT"
-    return JSONResponse(summary)
+
+    # Основной блок — спот (обратная совместимость), перпетуал — отдельным полем
+    result = spot or {}
+    if spot:
+        result["symbol"] = f"{clean.upper()}/USDT"
+    if perp:
+        perp["symbol"] = f"{clean.upper()}/USDT"
+        result["perp"] = perp
+    if not spot and perp:
+        result = {"symbol": f"{clean.upper()}/USDT"}
+    return JSONResponse(result)
 
 
 # ─── Рекомендации ────────────────────────────────────────────
@@ -559,6 +599,7 @@ class SignalRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=20)
     category: str = Field(default="crypto", pattern="^(crypto|forex|commodities|stocks)$")
     timeframe: str = Field(default="5m", pattern="^(1m|5m|15m|30m|1h|4h|1d)$")
+    exchange: str = Field(default="auto", max_length=20)
 
 
 @app.get("/api/signal/pairs")
@@ -734,8 +775,21 @@ async def get_signal(request: Request, req: SignalRequest):
     # Очищаем символ: "BTC/USDT" → "BTC" для API-вызовов
     clean_symbol = symbol_name.split("/")[0].split("-")[0].strip().upper()
 
+    # Профиль выбранной биржи/платформы (как в анализе скриншота)
+    exch_key = (req.exchange or "auto").strip().lower()
+    exch = EXCHANGE_PROFILES.get(exch_key, EXCHANGE_PROFILES["auto"])
+    exch_key = next((k for k, v in EXCHANGE_PROFILES.items() if v is exch), "auto")
+
     if is_crypto:
-        candles, active_exchanges = await _fetch_multi_exchange_candles(clean_symbol, timeframe)
+        candles = []
+        # Приоритет — свечи с ВЫБРАННОЙ пользователем биржи (перпетуал, как в терминале)
+        if exch["type"] == "crypto" and exch_key in ("binance", "bybit", "okx"):
+            candles = await fetch_candles_for_platform(clean_symbol, timeframe, exch_key, market="perp")
+            if candles and len(candles) >= 30:
+                active_exchanges = [exch["label"] + " (перпетуал)"]
+        if not candles or len(candles) < 30:
+            # Фоллбэк: свечи со всех бирж параллельно (самый полный набор)
+            candles, active_exchanges = await _fetch_multi_exchange_candles(clean_symbol, timeframe)
         if not candles or len(candles) < 30:
             # Фоллбэк на Binance
             candles = await fetch_candles_for_analysis(clean_symbol, timeframe)
@@ -754,7 +808,15 @@ async def get_signal(request: Request, req: SignalRequest):
     async def _empty_prices() -> dict:
         return {}
 
-    prices_task = fetch_exchange_prices(clean_symbol) if is_crypto else _empty_prices()
+    async def _crypto_prices() -> dict:
+        """Спот + перпетуал параллельно."""
+        spot, perp = await asyncio.gather(
+            fetch_exchange_prices(clean_symbol, market="spot"),
+            fetch_exchange_prices(clean_symbol, market="perp"),
+        )
+        return {"spot": spot, "perp": perp}
+
+    prices_task = _crypto_prices() if is_crypto else _empty_prices()
 
     indicator_data, investing_text, prices = await asyncio.gather(
         indicator_task, investing_task, prices_task)
@@ -769,6 +831,12 @@ async def get_signal(request: Request, req: SignalRequest):
         display_name, timeframe, candles, indicator_data, category,
         active_exchanges=active_exchanges, investing_text=investing_text,
         full_report=full_report,
+    )
+    # Выбранная пользователем биржа/платформа — в контекст AI
+    user_text = (
+        f"БИРЖА/ПЛАТФОРМА (выбрана пользователем): {exch['label']}\n"
+        f"{EXCHANGE_TYPE_HINTS.get(exch['type'], EXCHANGE_TYPE_HINTS['auto'])}\n\n"
+        + user_text
     )
 
     # Вызываем AI
@@ -807,14 +875,21 @@ async def get_signal(request: Request, req: SignalRequest):
     data["category"] = category
     data["pair"] = display_name
     data["exchanges"] = active_exchanges
+    data["exchange"] = exch["label"]
+    data["exchange_type"] = exch["type"]
     if prices:
-        price_summary = summarize_prices(prices)
-        if price_summary:
-            price_summary["symbol"] = display_name
-            data["exchange_prices"] = price_summary
+        spot_summary = summarize_prices(prices.get("spot") or {}, selected=exch_key, market="spot")
+        perp_summary = summarize_prices(prices.get("perp") or {}, selected=exch_key, market="perp")
+        if spot_summary:
+            spot_summary["symbol"] = display_name
+            data["exchange_prices"] = spot_summary
+        if perp_summary:
+            perp_summary["symbol"] = display_name
+            data["exchange_prices_perp"] = perp_summary
 
-    save_to_history("signal", f"Сигнал {display_name}/{timeframe}", json.dumps(data, ensure_ascii=False))
-    logger.info("Signal generated: %s %s %s conf=%s%% exchanges=%s", category, display_name, timeframe, data.get("confidence", 0), active_exchanges)
+    save_to_history("signal", f"Сигнал {display_name}/{timeframe} ({exch['label']})", json.dumps(data, ensure_ascii=False))
+    logger.info("Signal generated: %s %s %s conf=%s%% exchange=%s sources=%s",
+                category, display_name, timeframe, data.get("confidence", 0), exch["label"], active_exchanges)
     return JSONResponse(data)
 
 

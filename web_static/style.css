@@ -18,7 +18,8 @@
   --radius: 6px;
 }
 * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
-html, body { height:100%; }
+html { height:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+body { height:100%; }
 body {
   font-family:'JetBrains Mono', monospace; background:var(--bg); color:var(--text);
   overflow:hidden;
@@ -28,7 +29,9 @@ body {
 /* ── Header ── */
 .header {
   display:flex; justify-content:space-between; align-items:center;
-  padding:14px 18px; border-bottom:1px solid var(--border); flex-shrink:0;
+  padding:14px 18px;
+  padding-top:calc(14px + env(safe-area-inset-top, 0px));
+  border-bottom:1px solid var(--border); flex-shrink:0;
   background:linear-gradient(180deg, var(--panel-2), var(--bg));
 }
 .logo { font-family:'Orbitron', sans-serif; font-weight:900; color:var(--green); font-size:15px; letter-spacing:4px; text-shadow:0 0 14px rgba(0,255,102,.35); }
@@ -56,7 +59,7 @@ body {
 /* ── Элементы форм ── */
 .input, select, textarea {
   width:100%; background:var(--bg); border:1px solid var(--border); color:var(--text);
-  font-family:'JetBrains Mono', monospace; font-size:15px; padding:13px; outline:none;
+  font-family:'JetBrains Mono', monospace; font-size:16px; padding:13px; outline:none;
   min-height:46px; border-radius:var(--radius); transition:border-color .15s;
 }
 .input:focus, select:focus, textarea:focus { border-color:var(--green-dim); }
@@ -290,24 +293,83 @@ label.check input { width:20px; height:20px; accent-color:var(--green); }
 .signal-conf-val.yellow { color:var(--yellow); }
 .signal-conf-val.red { color:var(--red); }
 
-/* ── Навигация ── */
-.nav { display:flex; flex-shrink:0; background:var(--panel-2); border-top:1px solid var(--border); }
-.nav-btn {
-  flex:1; background:transparent; border:none; color:var(--dim); font-family:'Orbitron', sans-serif;
-  font-size:9px; letter-spacing:1px; padding:12px 2px; cursor:pointer; min-height:58px;
-  transition:color .15s, background .15s;
+/* ── Навигация (мобильная: сетка 4×2 под 8 разделов) ── */
+.nav {
+  display:grid; grid-template-columns:repeat(4, 1fr);
+  flex-shrink:0; background:var(--panel-2); border-top:1px solid var(--border);
+  padding-bottom:env(safe-area-inset-bottom, 0px);
 }
-.nav-btn .ico { font-size:16px; display:block; margin-bottom:4px; }
+.nav-btn {
+  background:transparent; border:none; color:var(--dim); font-family:'Orbitron', sans-serif;
+  font-size:8px; letter-spacing:.5px; padding:9px 2px; cursor:pointer; min-height:54px;
+  transition:color .15s, background .15s;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  white-space:nowrap; overflow:hidden;
+}
+.nav-btn .ico { font-size:15px; display:block; margin-bottom:3px; }
 .nav-btn.active { color:var(--green); background:var(--green-dark); }
 
 @media (min-width: 768px) {
   .app { flex-direction:row; }
   .nav {
+    display:flex;
     flex-direction:column; width:190px; order:-1; border-top:none; border-right:1px solid var(--border);
-    padding:12px 8px; gap:4px;
+    padding:12px 8px; padding-bottom:12px; gap:4px;
   }
-  .nav-btn { width:100%; text-align:left; padding:12px 14px; min-height:auto; border-radius:var(--radius); }
-  .nav-btn .ico { display:inline; margin-right:8px; }
+  .nav-btn { width:100%; text-align:left; padding:12px 14px; min-height:auto; border-radius:var(--radius);
+             flex-direction:row; align-items:center; font-size:9px; letter-spacing:1px; }
+  .nav-btn .ico { display:inline; margin-right:8px; margin-bottom:0; }
   .nav-btn.active { border-left:3px solid var(--green); }
   .content { padding:24px; max-width:860px; margin:0 auto; width:100%; }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Адаптация под мобильные устройства
+   ═══════════════════════════════════════════════════════════ */
+
+/* Перенос длинных строк на узких экранах */
+.r-line { flex-wrap:wrap; }
+.panel-title { flex-wrap:wrap; gap:4px; line-height:1.5; }
+.r-label { flex-shrink:1; min-width:0; }
+.r-val { min-width:0; overflow-wrap:anywhere; }
+.info { overflow-wrap:anywhere; }
+.da-text, .reasoning, .help-li, .help-step, .signal-desc { overflow-wrap:anywhere; }
+.level-row { flex-wrap:wrap; }
+.level-val { min-width:0; overflow-wrap:anywhere; }
+.ind-item { flex-wrap:wrap; gap:4px 8px; }
+.ind-val { min-width:0; overflow-wrap:anywhere; text-align:right; }
+.hist-row { flex-wrap:wrap; }
+.hist-detail { overflow-wrap:anywhere; }
+img { max-width:100%; height:auto; }
+
+/* Формы: строки переносятся, поля не сжимаются */
+.signal-form { flex-wrap:wrap; }
+.signal-field { min-width:140px; }
+.signal-cats { flex-wrap:wrap; }
+
+/* Тапы без задержки двойного тапа (iOS/Android) */
+.btn, .nav-btn, .tf-btn, .sig-cat, .hist-row, .chip, .upload-zone, .kb-link {
+  touch-action:manipulation;
+}
+
+/* Компактность на очень узких экранах (≤400px: iPhone SE, 320-360) */
+@media (max-width: 400px) {
+  .content { padding:12px; }
+  .panel-body { padding:11px; gap:10px; }
+  .panel-title { font-size:9px; letter-spacing:2px; padding:9px 11px; }
+  .badge { font-size:17px; letter-spacing:3px; padding:11px; }
+  .logo { font-size:13px; letter-spacing:2px; }
+  .status { font-size:9px; letter-spacing:1px; }
+  .signal-field { min-width:110px; }
+  .tf-btn { min-width:28px; font-size:8px; padding:9px 2px; }
+  .r-line { font-size:12px; }
+  .nav-btn { font-size:7.5px; padding:8px 1px; min-height:50px; }
+}
+
+/* Низкие экрана (ландшафт телефона): компактная шапка и навигация */
+@media (max-height: 480px) and (orientation: landscape) {
+  .header { padding-top:8px; padding-bottom:8px; }
+  .nav-btn { min-height:44px; padding:6px 2px; }
+  .nav-btn .ico { font-size:13px; margin-bottom:2px; }
+  .upload-zone { min-height:72px; padding:8px; }
 }

@@ -15,24 +15,61 @@ const el = (tag, cls, html) => {
 const fmt = (v) => v == null ? '—' : '$' + Number(v).toLocaleString('ru-RU', { maximumFractionDigits: Number(v) !== 0 && Math.abs(Number(v)) < 1 ? 8 : 2 });
 
 // Блок сравнения цен на биржах (вызывается из renderAnalysis и renderSignal)
-function renderExchangePrices(ep) {
-  if (!ep || !ep.prices) return '';
-  const rows = Object.entries(ep.prices).map(([name, p]) => {
-    const sel = ep.selected && name === ep.selected;
-    return `<div class="level-row">
-      <span class="level-label">${sel ? '▶ ' : ''}${name}${sel ? ' (выбрана)' : ''}</span>
-      <span class="level-val ${sel ? 'green' : ''}">${fmt(p)}</span>
-    </div>`;
-  }).join('');
+function priceRows(ep) {
+  return Object.entries(ep.prices)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, p]) => {
+      const sel = ep.selected && name === ep.selected;
+      return `<div class="level-row">
+        <span class="level-label">${sel ? '▶ ' : ''}${name}${sel ? ' (выбрана)' : ''}</span>
+        <span class="level-val ${sel ? 'green' : ''}">${fmt(p)}</span>
+      </div>`;
+    }).join('');
+}
+
+function priceSummaryRows(ep) {
   const hot = Number(ep.diff_pct) > 0.05;
-  return `<div class="levels-panel">
-    <div class="ind-title">💱 СРАВНЕНИЕ ЦЕН · ${ep.symbol || ''} (${ep.count} бирж)</div>
-    ${rows}
+  return `
     <div class="level-row"><span class="level-label">Разница макс−мин</span><span class="level-val ${hot ? 'red' : 'green'}">${fmt(ep.diff_abs)} (${ep.diff_pct}%)</span></div>
     <div class="level-row"><span class="level-label">Средняя цена</span><span class="level-val">${fmt(ep.avg)}</span></div>
-    ${ep.highest && ep.lowest ? `<div class="level-row"><span class="level-label">Дороже всего / дешевле</span><span class="level-val">${ep.highest} / ${ep.lowest}</span></div>` : ''}
-    <div class="level-row"><span class="level-label">Норма</span><span class="level-val">до 0.05%</span></div>
-  </div>`;
+    ${ep.highest && ep.lowest ? `<div class="level-row"><span class="level-label">Дороже всего / дешевле</span><span class="level-val">${ep.highest} / ${ep.lowest}</span></div>` : ''}`;
+}
+
+function renderExchangePrices(ep, epPerp) {
+  if (!ep && !epPerp) return '';
+  let html = '';
+  if (ep && ep.prices) {
+    html += `<div class="levels-panel">
+      <div class="ind-title">💱 СПОТ · ${ep.symbol || ''} (${ep.count} бирж)</div>
+      ${priceRows(ep)}
+      ${priceSummaryRows(ep)}
+      <div class="level-row"><span class="level-label">Норма</span><span class="level-val">до 0.05%</span></div>
+    </div>`;
+  }
+  if (epPerp && epPerp.prices) {
+    html += `<div class="levels-panel">
+      <div class="ind-title">📊 ПЕРПЕТУАЛ · ${epPerp.symbol || ''} (${epPerp.count} бирж) — как в терминале</div>
+      ${priceRows(epPerp)}
+      ${priceSummaryRows(epPerp)}
+      <div class="level-row"><span class="level-label">Норма</span><span class="level-val">до 0.05%</span></div>
+    </div>`;
+  }
+  // Basis выбранной биржи: перпетуал − спот (объясняет расхождение с терминалом)
+  if (ep && epPerp && ep.selected
+      && ep.prices[ep.selected] != null && epPerp.prices[ep.selected] != null) {
+    const spotP = ep.prices[ep.selected];
+    const perpP = epPerp.prices[ep.selected];
+    const delta = perpP - spotP;
+    const basis = (delta / spotP) * 100;
+    html += `<div class="levels-panel">
+      <div class="ind-title">Δ BASIS · ${ep.selected} (перпетуал − спот)</div>
+      <div class="level-row"><span class="level-label">Расхождение</span><span class="level-val ${basis >= 0 ? 'green' : 'red'}">${fmt(delta)} (${basis.toFixed(4)}%)</span></div>
+      <div class="level-row"><span class="level-label">Спот</span><span class="level-val">${fmt(spotP)}</span></div>
+      <div class="level-row"><span class="level-label">Перпетуал</span><span class="level-val">${fmt(perpP)}</span></div>
+      <div class="level-row"><span class="level-label">Пояснение</span><span class="level-val">контракт всегда чуть выше/ниже спота — это норма</span></div>
+    </div>`;
+  }
+  return html;
 }
 
 async function api(path, opts = {}) {
@@ -197,8 +234,8 @@ function renderAnalysis(d) {
        b.note || null].filter(Boolean).join('\n') + `</div>`;
   }
 
-  // Сравнение цен между биржами
-  html += renderExchangePrices(d.exchange_prices);
+  // Сравнение цен между биржами: спот + перпетуал
+  html += renderExchangePrices(d.exchange_prices, d.exchange_prices_perp);
 
   if (inds.length) {
     html += '<div style="margin-top:12px">';
@@ -327,6 +364,9 @@ async function loadSignalAssets() {
 function signalsTab() {
   const tfs = ['1m','5m','15m','30m','1h','4h','1d'];
   const tfOpts = tfs.map(t => `<option value="${t}"${t==='5m'?' selected':''}>${t.toUpperCase()}</option>`).join('');
+  const savedEx = localStorage.getItem('ts_exchange') || 'auto';
+  const exOpts = EXCHANGES.map(e =>
+    `<option value="${e.v}"${e.v === savedEx ? ' selected' : ''}>${e.t}</option>`).join('');
 
   content.innerHTML = `
     <div class="panel"><div class="panel-title">> ТОРГОВЫЕ СИГНАЛЫ</div><div class="panel-body">
@@ -344,6 +384,12 @@ function signalsTab() {
           <select id="signalTF">${tfOpts}</select>
         </div>
       </div>
+      <div class="signal-form">
+        <div class="signal-field" style="flex:1">
+          <label class="tf-label">БИРЖА / ПЛАТФОРМА</label>
+          <select id="signalExchange">${exOpts}</select>
+        </div>
+      </div>
       <button class="btn btn-signal" id="signalBtn">⚡ ПОЛУЧИТЬ СИГНАЛ</button>
     </div></div>
     <div id="result"></div>`;
@@ -357,6 +403,10 @@ function signalsTab() {
     renderSignalPairs();
   });
 
+  $('signalExchange').addEventListener('change', (e) => {
+    localStorage.setItem('ts_exchange', e.target.value);
+  });
+
   $('signalBtn').addEventListener('click', async () => {
     const symbol = $('signalPair').value;
     const timeframe = $('signalTF').value;
@@ -366,7 +416,12 @@ function signalsTab() {
       const d = await api('/api/signal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbol, category: signalCategory, timeframe })
+        body: JSON.stringify({
+          symbol,
+          category: signalCategory,
+          timeframe,
+          exchange: $('signalExchange').value,
+        })
       });
       $('result').innerHTML = renderSignal(d);
     } catch (e) { $('result').innerHTML = `<div class="error">⚠ ${e.message}</div>`; }
@@ -418,7 +473,9 @@ function renderSignal(d) {
   // Главная строка: актив + время
   if (hasSignal) {
     const duration = d.trade_duration || d.timeframe || '—';
-    const exch = (d.exchanges && d.exchanges.length) ? d.exchanges.join(' + ') : '';
+    const srcList = (d.exchanges && d.exchanges.length) ? d.exchanges.slice() : [];
+    if (d.exchange && !srcList.includes(d.exchange)) srcList.push(d.exchange);
+    const exch = srcList.join(' + ');
     html += `<div class="signal-main">
       <div class="signal-main-pair">${d.pair || '—'}</div>
       <div class="signal-main-dur">⏱ ${duration}</div>
@@ -448,8 +505,8 @@ function renderSignal(d) {
     html += `<div class="reasoning">${d.reasoning || 'Нет đủчного сигнала. Рынок неопределённый.'}</div>`;
   }
 
-  // Сравнение цен между биржами
-  html += renderExchangePrices(d.exchange_prices);
+  // Сравнение цен между биржах: спот + перпетуал
+  html += renderExchangePrices(d.exchange_prices, d.exchange_prices_perp);
 
   // Конфлюэнс детали
   if (d.confluence_details && hasSignal) {
@@ -748,7 +805,7 @@ function compareTab() {
 
   content.innerHTML = `
     <div class="panel"><div class="panel-title">> СРАВНЕНИЕ ЦЕН НА БИРЖАХ</div><div class="panel-body">
-      <div class="signal-desc">Цена выбранной монеты сразу на <b>всех биржах</b>: разница в $ и %, средняя, где дороже и где дешевле. Норма расхождения — до <b>0.05%</b>.</div>
+      <div class="signal-desc">Цена выбранной монеты сразу на <b>всех биржах</b> — двумя рынками: <b>СПОТ</b> и <b>ПЕРПЕТУАЛ</b> (контракты, как в вашем терминале). Для каждого: разница в $ и %, средняя, где дороже и где дешевле. Норма расхождения — до <b>0.05%</b>.</div>
       <div class="signal-field">
         <label class="tf-label">МОНЕТА ДЛЯ СРАВНЕНИЯ</label>
         <select id="compareSelect">${coinOpts}</select>
@@ -773,38 +830,60 @@ async function loadCompare(sym) {
   }
 }
 
-function renderCompare(d) {
-  const prices = d.prices || {};
-  const hot = Number(d.diff_pct) > 0.05;
-
+function compareRows(m) {
   // Строки бирж: сортируем по убыванию цены — сверху самая дорогая
-  const rows = Object.entries(prices)
+  return Object.entries(m.prices)
     .sort((a, b) => b[1] - a[1])
-    .map(([name, p], i, arr) => {
-      const tag = name === d.highest ? ' <span style="color:var(--red)">▲ макс</span>'
-                : name === d.lowest ? ' <span style="color:var(--green)">▼ мин</span>' : '';
-      const cls = name === d.highest ? 'red' : name === d.lowest ? 'green' : '';
-      const avgDelta = d.avg ? ((p - d.avg) / d.avg * 100) : 0;
+    .map(([name, p]) => {
+      const tag = name === m.highest ? ' <span style="color:var(--red)">▲ макс</span>'
+                : name === m.lowest ? ' <span style="color:var(--green)">▼ мин</span>' : '';
+      const cls = name === m.highest ? 'red' : name === m.lowest ? 'green' : '';
+      const avgDelta = m.avg ? ((p - m.avg) / m.avg * 100) : 0;
       return `<div class="r-line">
         <span class="r-label">${name}${tag}</span>
         <span class="r-val ${cls}">${fmt(p)} <span style="color:var(--dim);font-weight:400">(${avgDelta >= 0 ? '+' : ''}${avgDelta.toFixed(3)}% к ср.)</span></span>
       </div>`;
     }).join('');
+}
 
+function compareSection(m, title) {
+  const hot = Number(m.diff_pct) > 0.05;
   const verdict = hot
-    ? `Расхождение <b>${d.diff_pct}%</b> — <span style="color:var(--red)">выше нормы 0.05%</span>. Проверьте ликвидность, сеть вывода и токен перед переводом средств: возможно микро-арбитраж или разные сети.`
-    : `Расхождение <b>${d.diff_pct}%</b> — в пределах нормы (≤0.05%). Цены бирж синхронизированы, разница — обычный спред и комиссии.`;
+    ? `Расхождение <b>${m.diff_pct}%</b> — <span style="color:var(--red)">выше нормы 0.05%</span>. Проверьте ликвидность, сеть вывода и токен перед переводом средств: возможно микро-арбитраж или разные сети.`
+    : `Расхождение <b>${m.diff_pct}%</b> — в пределах нормы (≤0.05%). Цены бирж синхронизированы, разница — обычный спред и комиссии.`;
+  return `<div class="indicators-panel">
+    <div class="ind-title">💱 ${title} · ${m.symbol || ''} (${m.count} бирж)</div>
+    ${compareRows(m)}
+    <div class="r-line"><span class="r-label">РАЗНИЦА МАКС−МИН</span><span class="r-val ${hot ? 'red' : 'green'}">${fmt(m.diff_abs)} (${m.diff_pct}%)</span></div>
+    <div class="r-line"><span class="r-label">СРЕДНЯЯ ЦЕНА</span><span class="r-val">${fmt(m.avg)}</span></div>
+    <div class="r-line"><span class="r-label">ДОРОЖЕ ВСЕГО</span><span class="r-val red">${m.highest}</span></div>
+    <div class="r-line"><span class="r-label">ДЕШЕВЛЕ ВСЕГО</span><span class="r-val green">${m.lowest}</span></div>
+    <div class="reasoning">${verdict}</div>
+  </div>`;
+}
+
+function renderCompare(d) {
+  const perp = d.perp && d.perp.prices ? d.perp : null;
+  const spot = d.prices ? d : null;
+
+  // Basis: средний перпетуал − средний спот (объясняет расхождение с терминалом)
+  let basisBlock = '';
+  if (spot && perp && spot.avg && perp.avg) {
+    const delta = perp.avg - spot.avg;
+    const pct = (delta / spot.avg) * 100;
+    basisBlock = `<div class="levels-panel">
+      <div class="ind-title">Δ BASIS (средний: перпетуал − спот)</div>
+      <div class="level-row"><span class="level-label">Расхождение</span><span class="level-val ${pct >= 0 ? 'green' : 'red'}">${fmt(delta)} (${pct.toFixed(4)}%)</span></div>
+      <div class="level-row"><span class="level-label">Пояснение</span><span class="level-val">если вы торгуете контракты — сверяйтесь с блоком ПЕРПЕТУАЛ, он как в терминале</span></div>
+    </div>`;
+  }
 
   return `<div class="result">
-    <div class="badge">💱 ${d.symbol || ''}</div>
-    <div class="info">Бирж в сравнении: ${d.count} · обновлено ${new Date().toLocaleTimeString('ru-RU')} · норма ≤0.05%</div>
-    ${rows}
-    <div class="r-line"><span class="r-label">РАЗНИЦА МАКС−МИН</span><span class="r-val ${hot ? 'red' : 'green'}">${fmt(d.diff_abs)} (${d.diff_pct}%)</span></div>
-    <div class="r-line"><span class="r-label">СРЕДНЯЯ ЦЕНА</span><span class="r-val">${fmt(d.avg)}</span></div>
-    <div class="r-line"><span class="r-label">ДОРОЖЕ ВСЕГО</span><span class="r-val red">${d.highest}</span></div>
-    <div class="r-line"><span class="r-label">ДЕШЕВЛЕ ВСЕГО</span><span class="r-val green">${d.lowest}</span></div>
-    <div class="r-line"><span class="r-label">СПРЕД МЕЖДУ БИРЖАМИ</span><span class="r-val">${fmt(d.diff_abs)} на пару «купил тут — продал там»</span></div>
-    <div class="reasoning">${verdict}</div>
+    <div class="badge">💱 ${d.symbol || ''} · СПОТ + ПЕРПЕТУАЛ</div>
+    <div class="info">Обновлено ${new Date().toLocaleTimeString('ru-RU')} · норма ≤0.05%</div>
+    ${spot ? compareSection(spot, 'СПОТ') : ''}
+    ${perp ? compareSection(perp, 'ПЕРПЕТУАЛ · как в терминале') : ''}
+    ${basisBlock}
     <div class="warnings"><div class="warn">⚠ Разница — не учтены комиссии бирж и вывода: фактический арбитраж почти всегда меньше видимого спреда.</div></div>
   </div>`;
 }
@@ -838,17 +917,17 @@ function helpTab() {
 
     <div class="panel"><div class="panel-title">⚡ СИГНАЛЫ</div><div class="panel-body">
       <div class="help-li">1. Выберите категорию: крипта, валюты, сырьё, акции.</div>
-      <div class="help-li">2. Укажите актив и таймфрейм → <b>⚡ ПОЛУЧИТЬ СИГНАЛ</b>.</div>
-      <div class="help-li">3. Программа берёт свечи сразу с нескольких бирж (Binance + Bybit + OKX), добавляет аналитику Investing.com и считает 20+ индикаторов (RSI, MACD, EMA, SuperTrend, Ichimoku, конфлюэнс...).</div>
+      <div class="help-li">2. Укажите актив, таймфрейм и <b>биржу/платформу</b> (Binance, Bybit, OKX, MT5...) → <b>⚡ ПОЛУЧИТЬ СИГНАЛ</b>. Выбор биржи запоминается и применяется во всех вкладках.</div>
+      <div class="help-li">3. Для крипты свечи берутся с ВЫБРАННОЙ биржи (при недоступности — со всех трёх: Binance + Bybit + OKX), добавляется аналитика Investing.com и считаются 20+ индикаторов (RSI, MACD, EMA, SuperTrend, Ichimoku, конфлюэнс...).</div>
       <div class="help-li">4. AI-агент выдаёт сигнал: направление, вход, стоп, 2 тейка, уверенность, R/R, стратегию. Если подтверждений <3 — честно «НЕ ТОРГОВАТЬ».</div>
       <div class="help-li">📡 Фоновый сканер работает каждые 5 минут: просматривает 24 монеты × 3 ТФ и сохраняет сигналы с высоким конфлюэнсом (вкладка — история сигналов).</div>
     </div></div>
 
     <div class="panel"><div class="panel-title">💱 СРАВНЕНИЕ ЦЕН</div><div class="panel-body">
-      <div class="help-li">Отдельная вкладка показывает цену одной монеты сразу <b>на всех биржах</b> (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX): строки по биржам отсортированы по убыванию цены, у каждой — отклонение от средней.</div>
-      <div class="help-li">Внизу — разница макс−мин в $ и %, средняя цена, где дороже и где дешевле.</div>
+      <div class="help-li">Отдельная вкладка показывает цену монеты сразу <b>на всех биржах</b> (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX) <b>двумя рынками</b>: СПОТ и ПЕРПЕТУАЛ (USDT-контракты — как в вашем терминале). Это важно: спот и контракт всегда отличаются на basis, и цифры «как на бирже» берутся из блока ПЕРПЕТУАЛ.</div>
+      <div class="help-li">Строки по биржам отсортированы по убыванию цены, у каждой — отклонение от средней. Внизу — разница макс−мин в $ и %, средняя, где дороже и где дешевле, а также Δ basis (перпетуал − спот).</div>
       <div class="help-li">Норма расхождения — <b>до 0.05%</b>: это обычный спред. Выше — проверяйте ликвидность, сеть вывода и токен (возможен микро-арбитраж).</div>
-      <div class="help-li">Выберите монету в выпадающем списке (52 позиции) — сравнение подтянется сразу, кнопка обновляет данные. Данные живые, берутся при каждом запросе.</div>
+      <div class="help-li">Выбор монеты — выпадающий список (52 позиции), сравнение обновляется при выборе и по кнопке. Данные живые.</div>
     </div></div>
 
     <div class="panel"><div class="panel-title">💡 ИДЕИ · 🎓 КОНСУЛЬТАНТ · 📚 ЗНАНИЯ · 🗂 ИСТОРИЯ</div><div class="panel-body">

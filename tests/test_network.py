@@ -92,3 +92,22 @@ class TestExchangePrices:
         from api.exchange import fetch_exchange_prices
         prices = _run(fetch_exchange_prices("eth"))
         assert len(prices) >= 3
+
+    def test_perp_prices_exist_and_match_terminals(self):
+        """Перпетуал (USDT-контракты) — что видит трейдер в терминале."""
+        from api.exchange import fetch_exchange_prices
+        perp = _run(fetch_exchange_prices("btc", market="perp"))
+        assert len(perp) >= 2, f"меньше 2 бирж с перпетуалом: {perp}"
+        for p in perp.values():
+            assert p > 0
+
+    def test_perp_close_to_spot(self):
+        """Перпетуал отличается от спота не более чем на 2% (basis)."""
+        from api.exchange import fetch_exchange_prices
+        spot = _run(fetch_exchange_prices("btc", market="spot"))
+        perp = _run(fetch_exchange_prices("btc", market="perp"))
+        assert spot and perp
+        for ex, p in perp.items():
+            if ex in spot:
+                delta = abs(p - spot[ex]) / spot[ex]
+                assert delta < 0.02, f"{ex}: перпетуал {p} vs спот {spot[ex]} = {delta:.2%}"
