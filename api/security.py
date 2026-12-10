@@ -45,14 +45,6 @@ def sanitize_input(text: str) -> str:
 
     return "\n".join(lines).strip()
 
-
-def is_suspicious(text: str) -> bool:
-    """Проверяет, содержит ли текст паттерны prompt injection."""
-    if not text:
-        return False
-    return any(p.search(text) for p in _COMPILED)
-
-
 def sanitize_url(url: str) -> str:
     """Проверка и нормализация URL для парсинга статей.
 

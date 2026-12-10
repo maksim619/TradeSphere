@@ -4,9 +4,9 @@
 
 import asyncio
 import aiohttp
-import time
 
 from api.http_client import get_session
+from settings_store import get_enabled_exchanges
 
 BINANCE_BASE = "https://api.binance.com/api/v3"
 
@@ -244,7 +244,7 @@ async def fetch_price(symbol: str, exchange: str, market: str = "spot") -> float
             params = {"symbol": sym.lower()}
 
         async with session.get(url, params=params,
-                               timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                               timeout=aiohttp.ClientTimeout(total=4)) as resp:
             if resp.status != 200:
                 return None
             raw = await resp.json()
@@ -295,7 +295,7 @@ async def _fetch_perp_price(symbol: str, exchange: str) -> float | None:
             return None
 
         async with session.get(url, params=params,
-                               timeout=aiohttp.ClientTimeout(total=8)) as resp:
+                               timeout=aiohttp.ClientTimeout(total=4)) as resp:
             if resp.status != 200:
                 return None
             raw = await resp.json()
@@ -320,10 +320,12 @@ async def _fetch_perp_price(symbol: str, exchange: str) -> float | None:
 
 
 async def fetch_exchange_prices(symbol: str,
-                                exchanges: tuple = PRICE_EXCHANGES,
+                                exchanges: tuple | None = None,
                                 market: str = "spot") -> dict[str, float]:
-    """Цены одного символа на всех указанных биржах параллельно.
+    """Цены одного символа на выбранных биржах параллельно.
     market="spot" | "perp". Возвращает {"binance": 78471.2, ...} (только успешные)."""
+    if exchanges is None:
+        exchanges = tuple(get_enabled_exchanges())
     if market == "perp":
         exchanges = tuple(ex for ex in exchanges if ex in PERP_EXCHANGES)
     results = await asyncio.gather(

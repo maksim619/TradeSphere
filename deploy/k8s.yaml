@@ -1,0 +1,174 @@
+# Kubernetes-манифест TradeSphere: 8–16 app-подов + HPA + worker.
+# Перед применением замените image, host и создайте Secret tradesphere-secrets:
+#   kubectl create secret generic tradesphere-secrets \
+#     --from-literal=DATABASE_URL='postgresql://...' \
+#     --from-literal=REDIS_URL='redis://...' \
+#     --from-literal=DEEPSEEK_API_KEY='...'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tradesphere-web
+spec:
+  replicas: 8
+  selector:
+    matchLabels:
+      app: tradesphere-web
+  template:
+    metadata:
+      labels:
+        app: tradesphere-web
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/your-org/tradesphere:latest
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - secretRef:
+                name: tradesphere-secrets
+          env:
+            - name: WEB_PORT
+              value: "8000"
+            - name: DATA_DIR
+              value: /app/data
+            - name: RUN_BACKGROUND_TASKS
+              value: "false"
+            - name: TRUST_PROXY_HEADERS
+              value: "true"
+            - name: AI_MAX_CONCURRENCY
+              value: "8"
+            - name: AI_QUEUE_TIMEOUT
+              value: "30"
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            initialDelaySeconds: 40
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: app-data
+              mountPath: /app/data
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values: [tradesphere-web]
+                topologyKey: kubernetes.io/hostname
+      volumes:
+        - name: app-data
+          persistentVolumeClaim:
+            claimName: tradesphere-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: tradesphere-web
+spec:
+  selector:
+    app: tradesphere-web
+  ports:
+    - port: 80
+      targetPort: 8000
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: tradesphere-web
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: tradesphere-web
+  minReplicas: 8
+  maxReplicas: 16
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tradesphere-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: tradesphere-worker
+  template:
+    metadata:
+      labels:
+        app: tradesphere-worker
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/your-org/tradesphere:latest
+          command: ["python", "worker.py"]
+          envFrom:
+            - secretRef:
+                name: tradesphere-secrets
+          env:
+            - name: DATA_DIR
+              value: /app/data
+            - name: RUN_BACKGROUND_TASKS
+              value: "true"
+          volumeMounts:
+            - name: app-data
+              mountPath: /app/data
+      volumes:
+        - name: app-data
+          persistentVolumeClaim:
+            claimName: tradesphere-data
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tradesphere
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: tradesphere.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: tradesphere-web
+                port:
+                  number: 80
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tradesphere-data
+spec:
+  accessModes: [ReadWriteMany]
+  resources:
+    requests:
+      storage: 5Gi

@@ -47,3 +47,8 @@ desktop.ini
 *.tmp
 *.bak
 *.bak.*
+tg_chat.id
+
+# Encrypted settings and admin session keys
+.settings.key
+.session.key

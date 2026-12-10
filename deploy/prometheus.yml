@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: tradesphere-apps
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - app1:8000
+          - app2:8000
+          - app3:8000
+          - app4:8000
+          - app5:8000
+          - app6:8000
+          - app7:8000
+          - app8:8000

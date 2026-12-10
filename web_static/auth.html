@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Вход и регистрация — TradeSphere</title>
+<meta name="description" content="Войдите в TradeSphere или создайте аккаунт, чтобы открыть AI-терминал трейдера.">
+<meta name="theme-color" content="#00ff66">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/auth.css?v=20261219">
+</head>
+<body>
+<div class="auth-bg" aria-hidden="true"></div>
+
+<header class="auth-header">
+  <a class="brand" href="/">
+    <span class="brand-mark" aria-hidden="true"><span></span></span>
+    <span class="brand-text">TRADESPHERE</span>
+  </a>
+  <a class="back-link" href="/">← На главную</a>
+</header>
+
+<main class="auth-shell">
+  <section class="auth-intro">
+    <div class="kicker">AI TRADING TERMINAL</div>
+    <h1>Ваш терминал.<br><span>Ваш аккаунт.</span></h1>
+    <p>
+      Войдите, чтобы открыть анализ графиков, сигналы, сравнение цен
+      и AI-консультанта. Аккаунт хранит подписку и доступ к терминалу.
+    </p>
+    <ul class="auth-points">
+      <li>Аккаунт и подписка в одном месте</li>
+      <li>Вход с любого устройства</li>
+      <li>Защищённые пароли и серверные сессии</li>
+    </ul>
+    <div class="auth-badge">
+      <span class="pulse"></span>
+      БЕЗ TELEGRAM · РАБОТАЕТ В БРАУЗЕРЕ
+    </div>
+  </section>
+
+  <section class="auth-card">
+    <div class="auth-tabs" role="tablist" aria-label="Вход или регистрация">
+      <button class="auth-tab active" id="tabLogin" data-mode="login" type="button" role="tab" aria-selected="true">ВХОД</button>
+      <button class="auth-tab" id="tabRegister" data-mode="register" type="button" role="tab" aria-selected="false">РЕГИСТРАЦИЯ</button>
+    </div>
+
+    <div class="auth-session" id="authSession" hidden>
+      <div class="auth-session-title">Вы уже вошли</div>
+      <div class="auth-session-email" id="authSessionEmail"></div>
+      <div class="auth-session-actions">
+        <a class="btn btn-primary" href="/app">Открыть терминал</a>
+        <button class="btn" id="authSessionLogout" type="button">Выйти и сменить аккаунт</button>
+      </div>
+    </div>
+
+    <h2 id="authTitle">С возвращением</h2>
+    <p class="auth-subtitle" id="authSubtitle">Войдите в аккаунт TradeSphere, чтобы продолжить.</p>
+
+    <div class="auth-key-note" id="keyNote" hidden>
+      Ключ доступа будет активирован после входа.
+    </div>
+
+    <form class="auth-form" id="authForm" novalidate>
+      <label class="auth-field" id="nameRow" hidden>
+        <span>Имя <small>необязательно</small></span>
+        <input id="nameInput" type="text" maxlength="80" autocomplete="name" placeholder="Как к вам обращаться">
+      </label>
+
+      <label class="auth-field">
+        <span>Email</span>
+        <input id="emailInput" type="email" maxlength="200" autocomplete="email" placeholder="you@example.com" required>
+      </label>
+
+      <label class="auth-field">
+        <span>Пароль</span>
+        <div class="password-wrap">
+          <input id="passwordInput" type="password" maxlength="200" autocomplete="current-password" placeholder="Минимум 8 символов" required>
+          <button class="password-toggle" id="passwordToggle" type="button" aria-label="Показать пароль">ПОКАЗАТЬ</button>
+        </div>
+      </label>
+
+      <label class="auth-field" id="confirmRow" hidden>
+        <span>Повторите пароль</span>
+        <input id="confirmInput" type="password" maxlength="200" autocomplete="new-password" placeholder="Ещё раз">
+      </label>
+
+      <div class="auth-error" id="authError" role="alert"></div>
+
+      <button class="auth-submit" id="authSubmit" type="submit">ВОЙТИ</button>
+    </form>
+
+    <div class="auth-social" id="authSocial" hidden>
+      <div class="auth-divider"><span>или через аккаунт</span></div>
+      <div class="social-buttons" id="socialButtons"></div>
+    </div>
+    <p class="social-note" id="socialNote" hidden>Вход через соцсети пока не настроен.</p>
+
+    <p class="auth-switch" id="authSwitch">
+      Нет аккаунта? <button type="button" data-mode="register">Зарегистрироваться</button>
+    </p>
+    <p class="auth-legal">
+      Продолжая, вы соглашаетесь с правилами сервиса. TradeSphere — аналитический
+      инструмент, а не инвестиционная рекомендация.
+    </p>
+  </section>
+</main>
+
+<script src="/static/auth.js?v=20261219"></script>
+</body>
+</html>

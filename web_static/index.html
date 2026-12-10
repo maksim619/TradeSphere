@@ -2,33 +2,762 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>TradeSphere Terminal</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>TradeSphere — AI-терминал трейдера в браузере</title>
+<meta name="description" content="TradeSphere — AI-терминал трейдера: анализ скриншотов графиков, торговые сигналы, сравнение цен на 7 биржах, прогнозы, консультант и калькулятор позиции. Работает в браузере и устанавливается как приложение.">
+<meta name="theme-color" content="#00ff66">
+<meta property="og:title" content="TradeSphere — AI-терминал трейдера">
+<meta property="og:description" content="Загрузите скриншот графика — получите план сделки: вход, стоп-лосс, тейк-профиты и уверенность. Без Telegram, прямо в браузере.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="/">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/style.css?v=20261103">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/landing.css?v=20261219">
+<link rel="canonical" href="/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="TradeSphere">
+<meta name="keywords" content="AI анализ графиков, торговые сигналы, терминал трейдера, анализ скриншота, сравнение цен бирж, калькулятор позиции, трейдинг онлайн">
+<meta property="og:site_name" content="TradeSphere">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:image" content="/static/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TradeSphere — AI-терминал трейдера">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TradeSphere — AI-терминал трейдера">
+<meta name="twitter:description" content="Скриншот графика → готовый план сделки: вход, стоп-лосс, тейк-профиты и уверенность.">
+<meta name="twitter:image" content="/static/og-image.png">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"TradeSphere","url":"/","logo":"/static/icons/icon-512.png"},{"@type":"WebSite","name":"TradeSphere","url":"/","inLanguage":"ru"},{"@type":"SoftwareApplication","name":"TradeSphere","applicationCategory":"FinanceApplication","operatingSystem":"Web","description":"AI-терминал трейдера: анализ скриншотов графиков, торговые сигналы, сравнение цен на биржах, консультант и калькулятор позиции.","offers":[{"@type":"Offer","price":"990","priceCurrency":"RUB","name":"PRO"},{"@type":"Offer","price":"2490","priceCurrency":"RUB","name":"PREMIUM"}],"featureList":["Анализ скриншотов графиков","Торговые сигналы","Сравнение цен на 7 биржах","AI-консультант","Калькулятор позиции","PWA"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Нужен ли Telegram?","acceptedAnswer":{"@type":"Answer","text":"Нет. TradeSphere работает в браузере и не требует Telegram."}},{"@type":"Question","name":"Какие биржи поддерживаются?","acceptedAnswer":{"@type":"Answer","text":"Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Используются публичные API без ключей."}},{"@type":"Question","name":"Это инвестиционная рекомендация?","acceptedAnswer":{"@type":"Answer","text":"Нет. Это аналитический инструмент. AI может ошибаться, решение принимает пользователь."}},{"@type":"Question","name":"Сколько стоит подписка?","acceptedAnswer":{"@type":"Answer","text":"PRO — 990 ₽ в месяц, PREMIUM — 2 490 ₽ в месяц."}},{"@type":"Question","name":"Как получить ключ доступа?","acceptedAnswer":{"@type":"Answer","text":"После регистрации выберите тариф и оплатите подписку. Ключ выдаётся один раз и привязывается к аккаунту."}},{"@type":"Question","name":"Можно ли оплатить через СБП?","acceptedAnswer":{"@type":"Answer","text":"Да, если платёжная система с поддержкой СБП настроена: отдельная кнопка СБП или СБП внутри ЮKassa, Robokassa, CloudPayments или FreeKassa."}}]}]}</script>
 </head>
 <body>
-<div class="app">
-  <header class="header">
-    <div class="logo">TRADESPHERE</div>
-    <div class="status"><span class="dot"></span><span id="online">ONLINE</span></div>
-  </header>
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="bg-glow" aria-hidden="true"></div>
 
-  <main class="content" id="content"></main>
+<header class="site-header" id="siteHeader">
+  <div class="container header-inner">
+    <a class="brand" href="/" aria-label="TradeSphere — на главную">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span class="brand-text">TRADESPHERE</span>
+    </a>
 
-  <!-- Меню: desktop = слева, mobile = снизу -->
-  <nav class="nav" id="nav">
-    <button class="nav-btn active" data-tab="chart"><span class="ico">📈</span>АНАЛИЗ</button>
-    <button class="nav-btn" data-tab="compare"><span class="ico">💱</span>СРАВНЕНИЕ</button>
-    <button class="nav-btn" data-tab="signals"><span class="ico">⚡</span>СИГНАЛЫ</button>
-    <button class="nav-btn" data-tab="recommend"><span class="ico">💡</span>ИДЕИ</button>
-    <button class="nav-btn" data-tab="consult"><span class="ico">🎓</span>КОНСУЛЬТАНТ</button>
-    <button class="nav-btn" data-tab="knowledge"><span class="ico">📚</span>ЗНАНИЯ</button>
-    <button class="nav-btn" data-tab="history"><span class="ico">🗂</span>ИСТОРИЯ</button>
-    <button class="nav-btn" data-tab="help"><span class="ico">❓</span>ПОМОЩЬ</button>
-  </nav>
+    <nav class="site-nav" id="siteNav" aria-label="Основная навигация">
+      <a href="#features">Возможности</a>
+      <a href="#how">Как работает</a>
+      <a href="#markets">Рынки</a>
+      <a href="#pricing">Тарифы</a>
+      <a href="#install">Скачать</a>
+      <a href="#faq">FAQ</a>
+      <a href="/auth">Войти</a>
+    </nav>
+
+    <div class="header-actions">
+      <a class="btn btn-ghost btn-sm" href="/download/windows" download>
+        <span aria-hidden="true">⤓</span> Скачать
+      </a>
+      <a class="btn btn-primary btn-sm" href="/app">Открыть терминал</a>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Открыть меню" aria-expanded="false" aria-controls="siteNav">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div class="hero-copy reveal">
+        <div class="eyebrow"><span class="pulse-dot"></span> AI TRADING TERMINAL · WEB + PWA</div>
+        <h1>Скриншот графика —<br><span class="neon">готовый план сделки</span> за секунды.</h1>
+        <p class="hero-lead">
+          TradeSphere читает ваш график, сверяет его с реальными свечами биржи,
+          считает 20+ индикаторов и выдаёт решение: вход, стоп-лосс, тейк-профиты
+          и уверенность. Без Telegram, без установки торговых терминалов.
+        </p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg" href="/app">Открыть терминал <span aria-hidden="true">→</span></a>
+          <button class="btn btn-ghost btn-lg" type="button" data-install-app>
+            <span aria-hidden="true">⤓</span> Установить приложение
+          </button>
+        </div>
+        <div class="hero-trust" aria-label="Преимущества">
+          <span>✓ Без Telegram</span>
+          <span>✓ Без ключей бирж</span>
+          <span>✓ Работает в браузере</span>
+          <span>✓ Устанавливается как PWA</span>
+        </div>
+        <div class="hero-facts" aria-label="Ключевые показатели">
+          <div><b data-count="7">7</b><span>бирж</span></div>
+          <div><b data-count="20" data-suffix="+">20+</b><span>индикаторов</span></div>
+          <div><b data-count="4">4</b><span>класса активов</span></div>
+          <div><b>0 ₽</b><span>веб-доступ</span></div>
+        </div>
+        <p class="hero-note">AI может ошибаться. Это аналитический инструмент, а не инвестиционная рекомендация.</p>
+      </div>
+
+      <div class="hero-visual reveal" aria-label="Пример интерфейса терминала">
+        <div class="terminal">
+          <div class="terminal-bar">
+            <span class="terminal-dots"><i></i><i></i><i></i></span>
+            <span class="terminal-title">TRADESPHERE / CHART ANALYSIS</span>
+            <span class="terminal-live"><span class="pulse-dot"></span> LIVE DEMO</span>
+          </div>
+          <div class="terminal-body">
+            <div class="terminal-head">
+              <div>
+                <div class="terminal-pair">ETH/USDT</div>
+                <div class="terminal-sub">Bybit · перпетуал · 15m</div>
+              </div>
+              <div class="terminal-badge">ПОКУПКА</div>
+            </div>
+
+            <div class="terminal-price">
+              <span class="price-value">$3 842.10</span>
+              <span class="price-change">+1.84%</span>
+            </div>
+
+            <div class="spark" aria-hidden="true">
+              <svg viewBox="0 0 420 96" preserveAspectRatio="none">
+                <defs>
+                  <linearGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#00ff66" stop-opacity=".34"/>
+                    <stop offset="100%" stop-color="#00ff66" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path class="spark-area" d="M0,78 L18,72 L36,76 L54,64 L72,68 L90,58 L108,62 L126,48 L144,52 L162,44 L180,50 L198,38 L216,42 L234,30 L252,36 L270,28 L288,32 L306,22 L324,26 L342,18 L360,24 L378,12 L396,18 L420,8 L420,96 L0,96 Z"/>
+                <path class="spark-line" d="M0,78 L18,72 L36,76 L54,64 L72,68 L90,58 L108,62 L126,48 L144,52 L162,44 L180,50 L198,38 L216,42 L234,30 L252,36 L270,28 L288,32 L306,22 L324,26 L342,18 L360,24 L378,12 L396,18 L420,8"/>
+              </svg>
+            </div>
+
+            <div class="terminal-levels">
+              <div><span>ВХОД</span><b>$3 842.10</b></div>
+              <div><span>СТОП</span><b class="red">$3 798.40</b></div>
+              <div><span>TP1</span><b class="green">$3 904.00</b></div>
+              <div><span>TP2</span><b class="green">$3 958.00</b></div>
+            </div>
+
+            <div class="terminal-meters">
+              <div class="meter">
+                <div class="meter-head"><span>УВЕРЕННОСТЬ</span><b>82%</b></div>
+                <div class="meter-track"><i style="--w:82%"></i></div>
+              </div>
+              <div class="meter">
+                <div class="meter-head"><span>R/R</span><b>1 : 2.4</b></div>
+                <div class="meter-track yellow"><i style="--w:70%"></i></div>
+              </div>
+            </div>
+
+            <div class="terminal-tags">
+              <span>RSI 61.4</span><span>EMA trend ↑</span><span>ADX 27</span><span>Объём 1.8×</span>
+            </div>
+          </div>
+          <div class="terminal-scan" aria-hidden="true"></div>
+        </div>
+
+        <div class="float-card float-a">
+          <span class="float-icon">📉</span>
+          <div><b>Спот vs перпетуал</b><small>basis учтён</small></div>
+        </div>
+        <div class="float-card float-b">
+          <span class="float-icon">🛡</span>
+          <div><b>R/R ≥ 1:2</b><small>риск под контролем</small></div>
+        </div>
+        <p class="demo-note">Демонстрационные данные интерфейса</p>
+      </div>
+    </div>
+
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>АНАЛИЗ СКРИНШОТА</span><i>◆</i>
+        <span>ТОРГОВЫЕ СИГНАЛЫ</span><i>◆</i>
+        <span>7 БИРЖ</span><i>◆</i>
+        <span>СПОТ + ПЕРПЕТУАЛ</span><i>◆</i>
+        <span>20+ ИНДИКАТОРОВ</span><i>◆</i>
+        <span>КРИПТА · ФОРЕКС · СЫРЬЁ · АКЦИИ</span><i>◆</i>
+        <span>PWA-ПРИЛОЖЕНИЕ</span><i>◆</i>
+        <span>АНАЛИЗ СКРИНШОТА</span><i>◆</i>
+        <span>ТОРГОВЫЕ СИГНАЛЫ</span><i>◆</i>
+        <span>7 БИРЖ</span><i>◆</i>
+        <span>СПОТ + ПЕРПЕТУАЛ</span><i>◆</i>
+        <span>20+ ИНДИКАТОРОВ</span><i>◆</i>
+        <span>КРИПТА · ФОРЕКС · СЫРЬЁ · АКЦИИ</span><i>◆</i>
+        <span>PWA-ПРИЛОЖЕНИЕ</span><i>◆</i>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">ВОЗМОЖНОСТИ</div>
+        <h2>Один терминал вместо пяти вкладок</h2>
+        <p>От первого взгляда на график до готового плана сделки — в одном окне. Все ключевые данные уже внутри.</p>
+      </div>
+
+      <div class="feature-grid">
+        <article class="feature-card reveal">
+          <div class="feature-icon">📈</div>
+          <h3>Анализ скриншотов</h3>
+          <p>Загрузите график — AI прочитает тикер, таймфрейм, цену, индикаторы, объёмы и уровни. Вы получите разбор структуры рынка, сценарии и риски.</p>
+          <a href="/app?tab=chart" class="card-link">Попробовать анализ <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">⚡</div>
+          <h3>Торговые сигналы</h3>
+          <p>Направление, цена входа, стоп-лосс, два тейк-профита, R/R и уверенность — на основе 20+ рассчитанных индикаторов и конфлюэнса.</p>
+          <a href="/app?tab=signals" class="card-link">Открыть сигналы <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">💱</div>
+          <h3>Сравнение цен</h3>
+          <p>Цена одной монеты сразу на 7 биржах: спот и перпетуал. Разница, средняя, basis и отклонение от средней — всё в одном экране.</p>
+          <a href="/app?tab=compare" class="card-link">Сравнить цены <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">💡</div>
+          <h3>Прогноз активов</h3>
+          <p>AI анализирует рынок, новости и тренды, чтобы предложить активы с потенциалом на неделю, месяц и год — с объяснением логики.</p>
+          <a href="/app?tab=recommend" class="card-link">Получить прогноз <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">🎓</div>
+          <h3>Консультант</h3>
+          <p>Задайте вопрос по теханализу, стратегиям или риск-менеджменту. Ответ опирается на встроенную энциклопедию трейдинга и вашу базу знаний.</p>
+          <a href="/app?tab=consult" class="card-link">Спросить AI <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">🧮</div>
+          <h3>Калькулятор позиции</h3>
+          <p>Рассчитайте размер позиции от депозита и риска, маржу, необходимое плечо, потенциальную прибыль и R/R ещё до входа в сделку.</p>
+          <a href="/app?tab=calculator" class="card-link">Рассчитать <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">📚</div>
+          <h3>Своя база знаний</h3>
+          <p>Добавляйте статьи по URL или PDF. TradeSphere нарезает материалы на фрагменты и подставляет релевантное в анализ и ответы консультанта.</p>
+          <a href="/app?tab=knowledge" class="card-link">Открыть знания <span>→</span></a>
+        </article>
+
+        <article class="feature-card reveal">
+          <div class="feature-icon">🏦</div>
+          <h3>Выбор бирж</h3>
+          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Публичные API без ключей: выбирайте, где сверять цены и свечи.</p>
+          <a href="/app?tab=settings" class="card-link">Настроить биржи <span>→</span></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="section section-alt" id="why">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">ПОЧЕМУ TRADESPHERE</div>
+        <h2>Не ещё один прогноз. Готовый план сделки.</h2>
+        <p>AI-терминал не пытается угадать рынок. Он разбирает ваш график, сверяет его с реальными данными и показывает, что делать дальше — с уровнями, риском и условиями отмены.</p>
+      </div>
+
+      <div class="why-grid">
+        <article class="why-card reveal">
+          <div class="why-num">01</div>
+          <h3>Видит то, что теряется на графике</h3>
+          <p>Тикер, таймфрейм, цена, свечи, объёмы, индикаторы и уровни. Vision-модель читает скриншот, а сервер сверяет его с реальными свечами выбранной биржи.</p>
+        </article>
+        <article class="why-card reveal">
+          <div class="why-num">02</div>
+          <h3>Считает, а не угадывает</h3>
+          <p>RSI, MACD, EMA, ADX, Bollinger, SuperTrend, Ichimoku, объём и конфлюэнс считаются локально. Вы видите, на чём построено решение, а не «магическую стрелку».</p>
+        </article>
+        <article class="why-card reveal">
+          <div class="why-num">03</div>
+          <h3>Показывает риск до входа</h3>
+          <p>Вход, стоп-лосс, два тейк-профита, R/R и условие отмены. Вы заранее понимаете, сколько готовы потерять и где сделка перестаёт быть рабочей.</p>
+        </article>
+      </div>
+
+      <div class="compare-wrap reveal">
+        <div class="compare-intro">
+          <div class="kicker">РАЗНИЦА В ПОДХОДЕ</div>
+          <h3>Взгляд на график vs система принятия решений</h3>
+        </div>
+        <div class="table-scroll">
+          <table class="compare-table">
+            <thead>
+              <tr><th>Что важно</th><th>Обычный взгляд</th><th>TradeSphere</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Данные</td><td>Картинка и ощущения</td><td class="good">Скриншот + реальные свечи + индикаторы</td></tr>
+              <tr><td>Уровни</td><td>«На глаз»</td><td class="good">Расчётные поддержки и сопротивления</td></tr>
+              <tr><td>Риск</td><td>После убытка</td><td class="good">Стоп и R/R до входа</td></tr>
+              <tr><td>Объяснение</td><td>«Наверное, вырастет»</td><td class="good">Сценарии, риски и условия отмены</td></tr>
+              <tr><td>Доступ</td><td>Только терминал на ПК</td><td class="good">Браузер + PWA на телефоне</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="how">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">КАК ЭТО РАБОТАЕТ</div>
+        <h2>От скриншота до сделки — четыре шага</h2>
+        <p>Никаких сложных настроек. Откройте терминал в браузере и начните с первого графика.</p>
+      </div>
+
+      <div class="steps">
+        <article class="step reveal">
+          <div class="step-num">01</div>
+          <h3>Загрузите график</h3>
+          <p>Скриншот из Binance, Bybit, TradingView, MT4/MT5 или бинарной платформы. Укажите актив и таймфрейм — или оставьте «Авто».</p>
+        </article>
+        <article class="step reveal">
+          <div class="step-num">02</div>
+          <h3>AI читает скриншот</h3>
+          <p>Vision-модель распознаёт цену, свечи, индикаторы и уровни. Параллельно подтягиваются реальные свечи с выбранной биржи.</p>
+        </article>
+        <article class="step reveal">
+          <div class="step-num">03</div>
+          <h3>Расчёт и сверка</h3>
+          <p>Локально считаются 20+ индикаторов: RSI, MACD, EMA, ADX, Bollinger, SuperTrend, Ichimoku, объём, уровни и конфлюэнс.</p>
+        </article>
+        <article class="step reveal">
+          <div class="step-num">04</div>
+          <h3>Готовый план</h3>
+          <p>Вы получаете решение BUY / SELL / WAIT, вход, стоп, тейк-профиты, R/R, уверенность, сценарии и список рисков.</p>
+        </article>
+      </div>
+
+      <div class="how-cta reveal">
+        <div>
+          <h3>Проверьте на своём графике</h3>
+          <p>Открыть терминал можно бесплатно и без регистрации.</p>
+        </div>
+        <a class="btn btn-primary" href="/app?tab=chart">Запустить анализ <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="markets">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">РЫНКИ</div>
+        <h2>Крипта, форекс, сырьё и акции</h2>
+        <p>Один инструмент для разных рынков. Выбирайте категорию и актив — данные и контекст подстроятся автоматически.</p>
+      </div>
+
+      <div class="market-grid">
+        <article class="market-card reveal">
+          <div class="market-top"><span class="market-ico">₿</span><span class="market-tag">CRYPTO</span></div>
+          <h3>Криптовалюты</h3>
+          <p>BTC, ETH, SOL, XRP, DOGE и другие. Спот и перпетуалы Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX.</p>
+          <div class="chips"><span>1m–1d</span><span>спот</span><span>перпетуал</span></div>
+        </article>
+        <article class="market-card reveal">
+          <div class="market-top"><span class="market-ico">💱</span><span class="market-tag">FOREX</span></div>
+          <h3>Валюты</h3>
+          <p>Мажоры, кроссы и экзотические пары. Контекст MT4/MT5, сессии, спред и уровни Investing.com.</p>
+          <div class="chips"><span>EUR/USD</span><span>GBP/JPY</span><span>XAU/USD</span></div>
+        </article>
+        <article class="market-card reveal">
+          <div class="market-top"><span class="market-ico">🛢</span><span class="market-tag">COMMODITIES</span></div>
+          <h3>Сырьё</h3>
+          <p>Золото, серебро, нефть, газ, медь и сельхозтовары. Свечи и индикаторы через рыночные данные.</p>
+          <div class="chips"><span>Золото</span><span>Нефть</span><span>Газ</span></div>
+        </article>
+        <article class="market-card reveal">
+          <div class="market-top"><span class="market-ico">📊</span><span class="market-tag">STOCKS</span></div>
+          <h3>Акции</h3>
+          <p>Apple, Tesla, NVIDIA, Microsoft и другие. Анализ тренда, импульса и объёма перед сделкой.</p>
+          <div class="chips"><span>AAPL</span><span>TSLA</span><span>NVDA</span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="section" id="audience">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">КОМУ ПОДХОДИТ</div>
+        <h2>Если вы уже смотрите на графики — это для вас</h2>
+        <p>TradeSphere не делает торговлю «безрисковой». Он убирает хаос: помогает увидеть структуру, проверить идею и подготовить сделку.</p>
+      </div>
+      <div class="audience-grid">
+        <article class="audience-card reveal">
+          <span class="audience-ico">🧭</span>
+          <h3>Новичку</h3>
+          <p>Не хватает структуры и уверенности? Получите разбор без сложных терминов: что происходит на графике, где риск и почему сценарий может отмениться.</p>
+        </article>
+        <article class="audience-card reveal">
+          <span class="audience-ico">⚡</span>
+          <h3>Практикующему трейдеру</h3>
+          <p>Нужен быстрый второй взгляд перед входом? Загрузите скриншот и сверьте свою идею с индикаторами, уровнями и R/R за минуту.</p>
+        </article>
+        <article class="audience-card reveal">
+          <span class="audience-ico">📱</span>
+          <h3>Тем, кто торгует с телефона</h3>
+          <p>Не хочется открывать тяжёлый терминал? TradeSphere работает в браузере и устанавливается как приложение на домашний экран.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="result">
+    <div class="container result-grid">
+      <div class="reveal">
+        <div class="kicker">РЕЗУЛЬТАТ</div>
+        <h2>Не «магия», а прозрачный разбор</h2>
+        <p class="section-copy">
+          TradeSphere не скрывает логику. В каждом ответе — чтение скриншота,
+          расчётные индикаторы, структура рынка, сценарии и условия отмены.
+          Вы видите, на чём построено решение, и принимаете его сами.
+        </p>
+        <ul class="check-list">
+          <li>Что именно AI прочитал на графике</li>
+          <li>Какие индикаторы подтвердили сигнал</li>
+          <li>Где находится стоп и почему</li>
+          <li>При каком условии сигнал отменяется</li>
+          <li>Какие риски есть у сетапа</li>
+        </ul>
+        <a class="btn btn-primary" href="/app?tab=chart">Открыть терминал <span aria-hidden="true">→</span></a>
+      </div>
+
+      <div class="report-card reveal">
+        <div class="report-head">
+          <span class="report-badge">BUY</span>
+          <div><b>ETH/USDT · 15m</b><small>Уверенность 82% · R/R 1:2.4</small></div>
+        </div>
+        <div class="report-row"><span>Вход</span><b>$3 842.10</b></div>
+        <div class="report-row"><span>Стоп-лосс</span><b class="red">$3 798.40</b></div>
+        <div class="report-row"><span>Тейк-профит 1</span><b class="green">$3 904.00</b></div>
+        <div class="report-row"><span>Тейк-профит 2</span><b class="green">$3 958.00</b></div>
+        <div class="report-block">
+          <span>ЧТЕНИЕ СКРИНШОТА</span>
+          <p>Цена выше EMA9/EMA21, RSI 61.4, MACD-гистограмма растёт, объём 1.8× среднего, поддержка 3 798.</p>
+        </div>
+        <div class="report-block">
+          <span>ЧТО МОЖЕТ ОТМЕНИТЬ</span>
+          <p>Закрепление ниже 3 798 — сценарий покупки отменяется, ждём новый сетап.</p>
+        </div>
+        <p class="demo-note">Демонстрационный пример. Не является рекомендацией.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="section-head reveal">
+        <div class="kicker">ПОДПИСКА</div>
+        <h2>Доступ к терминалу по подписке</h2>
+        <p>
+          Сайт и описание — бесплатно. Для анализа графиков, сигналов и AI-инструментов
+          нужен активный ключ доступа. Оформите заявку или активируйте уже полученный ключ.
+        </p>
+      </div>
+
+      <div class="pricing-grid">
+        <article class="price-card reveal">
+          <div class="price-head">
+            <span class="price-plan">PRO</span>
+            <div class="price-value">990 <small>₽ / мес</small></div>
+          </div>
+          <p class="price-desc">Для активной торговли и регулярного анализа.</p>
+          <ul class="price-list">
+            <li>Анализ графиков и скриншотов</li>
+            <li>Торговые сигналы и R/R</li>
+            <li>Сравнение цен на 7 биржах</li>
+            <li>Консультант и калькулятор</li>
+            <li>30 AI-запросов в день</li>
+          </ul>
+          <a class="btn btn-ghost btn-lg" href="/app?tab=subscription&amp;plan=pro">
+            Выбрать PRO
+          </a>
+        </article>
+
+        <article class="price-card price-card-featured reveal">
+          <div class="price-ribbon">ВЫГОДНЕЕ</div>
+          <div class="price-head">
+            <span class="price-plan">PREMIUM</span>
+            <div class="price-value">2 490 <small>₽ / мес</small></div>
+          </div>
+          <p class="price-desc">Максимум AI-запросов и все разделы терминала.</p>
+          <ul class="price-list">
+            <li>Всё из тарифа PRO</li>
+            <li>База знаний и рыночный дайджест</li>
+            <li>Прогноз активов</li>
+            <li>100 AI-запросов в день</li>
+            <li>Приоритетная очередь AI</li>
+          </ul>
+          <a class="btn btn-primary btn-lg" href="/app?tab=subscription&amp;plan=premium">
+            Выбрать PREMIUM
+          </a>
+        </article>
+      </div>
+
+      <div class="pricing-foot reveal">
+        <div>
+          <b>Уже есть ключ доступа?</b>
+          <span>Активируйте его — и терминал откроется сразу.</span>
+        </div>
+        <div class="pricing-actions">
+          <button class="btn btn-ghost" type="button" data-open-key>
+            Ввести ключ
+          </button>
+          <button class="btn btn-ghost" type="button" data-subscribe="pro">
+            Заявка
+          </button>
+        </div>
+      </div>
+      <p class="pricing-status" id="pricingStatus" aria-live="polite"></p>
+      <div class="payments-note reveal">
+        <span>ОПЛАТА ОНЛАЙН</span>
+        ЮKassa · СБП · Robokassa · CloudPayments · Payeer · FreeKassa — карты, СБП и кошельки.
+        Оплата доступна после входа в терминал.
+        <div class="payment-brands">
+          <span class="brand-yookassa">ЮKassa</span><span class="brand-sbp">СБП</span><span class="brand-robokassa">Robokassa</span><span class="brand-cloudpayments">CloudPayments</span>
+          <span class="brand-payeer">Payeer</span><span class="brand-freekassa">FreeKassa</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install">
+    <div class="container">
+      <div class="install-panel reveal">
+        <div class="install-copy">
+          <div class="kicker">СКАЧАТЬ ПРИЛОЖЕНИЕ</div>
+          <h2>TradeSphere на вашем устройстве</h2>
+          <p>
+            Скачайте установщик для Windows: он создаст ярлык TradeSphere
+            на рабочем столе и в меню «Пуск». Приложение открывается
+            в отдельном окне Chrome или Edge. Для телефона доступна PWA-установка.
+          </p>
+          <div class="install-actions">
+            <a class="btn btn-primary btn-lg" href="/download/windows" download>
+              <span aria-hidden="true">⤓</span> Скачать для Windows
+            </a>
+            <button class="btn btn-ghost btn-lg" type="button" data-install-app>
+              Установить PWA
+            </button>
+          </div>
+          <p class="install-note" id="installNote">Установщик создаёт ярлык на рабочем столе и в меню «Пуск». Ярлык привязан к текущему адресу сайта.</p>
+        </div>
+        <div class="device-grid">
+          <div class="device-card device-card-download">
+            <span class="device-ico">⊞</span>
+            <h3>Windows</h3>
+            <p>ZIP с Setup.exe. Создаёт ярлык на рабочем столе и в меню «Пуск».</p>
+            <a class="btn btn-ghost btn-sm" href="/download/windows" download>Скачать установщик</a>
+          </div>
+          <div class="device-card">
+            <span class="device-ico">🖥</span>
+            <h3>Компьютер / PWA</h3>
+            <p>Кнопка «Установить PWA» или значок установки в адресной строке Chrome / Edge.</p>
+          </div>
+          <div class="device-card">
+            <span class="device-ico">🤖</span>
+            <h3>Android</h3>
+            <p>Меню браузера → «Установить приложение» или «Добавить на главный экран».</p>
+          </div>
+          <div class="device-card">
+            <span class="device-ico">🍎</span>
+            <h3>iPhone / iPad</h3>
+            <p>Safari → «Поделиться» → «На экран “Домой”». Приложение появится как обычное.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="section section-alt" id="guide">
+    <div class="container seo-grid">
+      <div class="reveal">
+        <div class="kicker">ГИД</div>
+        <h2>AI-анализ графиков онлайн: что внутри</h2>
+        <p class="section-copy">
+          TradeSphere — AI-терминал трейдера для анализа графиков онлайн. Загрузите скриншот
+          из Binance, Bybit, TradingView, MT4/MT5 или бинарной платформы: система прочитает
+          тикер, таймфрейм, цену, свечи, объёмы и индикаторы, а затем сверяет данные с
+          реальными свечами выбранной биржи.
+        </p>
+        <p class="section-copy">
+          Внутри — расчёт более 20 индикаторов, определение поддержек и сопротивлений,
+          конфлюэнс-скоринг и риск-менеджмент. На выходе вы получаете не абстрактный прогноз,
+          а план: направление, вход, стоп-лосс, тейк-профиты, R/R, сценарии и условия отмены.
+        </p>
+        <h3 class="seo-subtitle">Что можно сделать в TradeSphere</h3>
+        <div class="seo-links">
+          <a href="#features">Анализ скриншота графика</a>
+          <a href="/app?tab=signals">Торговые сигналы</a>
+          <a href="/app?tab=compare">Сравнение цен на биржах</a>
+          <a href="/app?tab=calculator">Калькулятор позиции</a>
+          <a href="/app?tab=consult">AI-консультант по трейдингу</a>
+        </div>
+      </div>
+      <aside class="seo-facts reveal" aria-label="Факты о TradeSphere">
+        <div class="seo-fact"><b>7</b><span>бирж: Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX</span></div>
+        <div class="seo-fact"><b>20+</b><span>индикаторов и конфлюэнс-скоринг</span></div>
+        <div class="seo-fact"><b>4</b><span>класса активов: крипта, форекс, сырьё, акции</span></div>
+        <div class="seo-fact"><b>0</b><span>ключей бирж — только публичные API</span></div>
+        <p class="seo-risk">AI может ошибаться. Материалы сайта не являются индивидуальной инвестиционной рекомендацией.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="faq">
+    <div class="container faq-wrap">
+      <div class="section-head reveal">
+        <div class="kicker">FAQ</div>
+        <h2>Частые вопросы</h2>
+        <p>Коротко о доступе, данных и ограничениях.</p>
+      </div>
+
+      <div class="faq-list">
+        <details class="faq-item reveal" open>
+          <summary>Нужен ли Telegram?</summary>
+          <p>Нет. Telegram отключён: сайт открывается напрямую в браузере. Просмотр сайта бесплатный, терминал — по подписке.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Нужно ли устанавливать программу?</summary>
+          <p>Терминал работает в браузере. Можно скачать Windows-ярлык (ZIP) или установить PWA-приложение на компьютер или телефон.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Какие биржи поддерживаются?</summary>
+          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Используются публичные API — ключи и аккаунты не нужны.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Это инвестиционная рекомендация?</summary>
+          <p>Нет. TradeSphere — аналитический инструмент. AI может ошибаться, данные могут запаздывать. Решение принимаете вы и несёте ответственность за результат.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Откуда берутся данные?</summary>
+          <p>Свечи и цены — с публичных API бирж, рыночный контекст — из открытых источников. Индикаторы считаются локально на сервере, а не «придумываются» моделью.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Зачем нужна регистрация?</summary>
+          <p>Аккаунт хранит подписку и открывает терминал на любом устройстве. После регистрации активируйте ключ доступа в терминале — и все разделы будут доступны.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Сколько стоит?</summary>
+          <p>Просмотр сайта бесплатный. Терминал работает по подписке: PRO — 990 ₽/мес, PREMIUM — 2 490 ₽/мес. После оплаты вы получаете ключ доступа.</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>Как получить ключ доступа?</summary>
+          <p>Оставьте заявку в разделе «Тарифы» или напишите нам. После подтверждения оплаты вы получите ключ. Введите его на сайте или в терминале — доступ откроется сразу.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final-cta">
+    <div class="container final-cta-inner reveal">
+      <div>
+        <div class="kicker">ГОТОВЫ К АНАЛИЗУ?</div>
+        <h2>Откройте график. Получите план.</h2>
+        <p>Первый анализ занимает меньше минуты. Без установки и без Telegram.</p>
+      </div>
+      <div class="final-actions">
+        <a class="btn btn-primary btn-lg" href="/app">Открыть терминал <span aria-hidden="true">→</span></a>
+        <a class="btn btn-ghost btn-lg" href="/download/windows" download>Скачать для Windows</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-grid">
+    <div>
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <span class="brand-text">TRADESPHERE</span>
+      </a>
+      <p class="footer-text">AI-терминал трейдера: анализ графиков, сигналы, сравнение цен и риск-менеджмент в одном окне.</p>
+    </div>
+    <div class="footer-col">
+      <h4>ТЕРМИНАЛ</h4>
+      <a href="/app?tab=chart">Анализ графика</a>
+      <a href="/app?tab=signals">Сигналы</a>
+      <a href="/app?tab=compare">Сравнение цен</a>
+      <a href="/app?tab=calculator">Калькулятор</a>
+    </div>
+    <div class="footer-col">
+      <h4>ПОЛЕЗНОЕ</h4>
+      <a href="/app?tab=consult">Консультант</a>
+      <a href="/app?tab=knowledge">База знаний</a>
+      <a href="/app?tab=settings">Биржи</a>
+      <a href="/app?tab=help">Помощь</a>
+    </div>
+    <div class="footer-col">
+      <h4>ДОКУМЕНТЫ</h4>
+      <a href="/download/windows" download>Скачать для Windows</a>
+      <a href="/auth">Вход и регистрация</a>
+      <a href="#pricing">Тарифы</a>
+      <a href="#faq">FAQ</a>
+      <a href="/api/health">Статус сервиса</a>
+    </div>
+  </div>
+  <div class="container footer-bottom">
+    <p>© <span id="year">2026</span> TradeSphere. Аналитический инструмент, не инвестиционная рекомендация.</p>
+    <p class="risk">Торговля связана с риском потери капитала. AI может ошибаться. 18+</p>
+  </div>
+</footer>
+
+<div class="modal" id="subscriptionModal" aria-hidden="true">
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <button class="modal-close" type="button" data-close-modal aria-label="Закрыть">✕</button>
+    <div class="kicker">ПОДПИСКА</div>
+    <h3 id="modalTitle">Оформление PRO</h3>
+    <p class="modal-lead" id="modalLead">Оставьте email — после подтверждения оплаты вы получите ключ доступа.</p>
+
+    <form class="modal-form" id="subscribeForm">
+      <input type="hidden" id="subPlan" value="pro">
+      <label class="field-label" for="subEmail">Email</label>
+      <input class="input" id="subEmail" type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+      <label class="field-label" for="subNote">Комментарий <span>(необязательно)</span></label>
+      <textarea class="input" id="subNote" name="note" rows="2" maxlength="500" placeholder="Удобный способ связи"></textarea>
+      <button class="btn btn-primary" id="subscribeSubmit" type="submit">Отправить заявку</button>
+    </form>
+    <div class="modal-result" id="subscribeResult" aria-live="polite"></div>
+
+    <div class="modal-divider"><span>уже есть ключ доступа</span></div>
+
+    <form class="modal-form" id="keyForm">
+      <label class="field-label" for="keyInput">Ключ доступа</label>
+      <input class="input" id="keyInput" name="key" placeholder="TS-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" required>
+      <button class="btn btn-primary" id="keySubmit" type="submit">Активировать ключ</button>
+    </form>
+    <div class="modal-result" id="keyResult" aria-live="polite"></div>
+
+    <p class="modal-note">Оплата подтверждается вручную. Ключ действует указанный срок и хранится в защищённой cookie.</p>
+  </div>
 </div>
-<script src="/static/app.js?v=20261103"></script>
+
+<div class="mobile-cta" id="mobileCta">
+  <div>
+    <b>TradeSphere</b>
+    <span>AI-анализ графика</span>
+  </div>
+  <a class="btn btn-primary btn-sm" href="/app">Открыть</a>
+</div>
+
+<script src="/static/landing.js?v=20261219"></script>
 </body>
 </html>

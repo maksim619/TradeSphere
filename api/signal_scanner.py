@@ -5,16 +5,16 @@
 
 import asyncio
 import json
-import time
 
 from logging_config import get_logger
 
-from api.exchange import fetch_ohlcv, resolve_symbol, SYMBOL_MAP
+from api.exchange import fetch_ohlcv
 from api.indicators import calculate_all
 from api.deepseek_client import call_deepseek
 from api.signal_cache import get_cached_analysis, save_analysis_cache, save_signal_history
-from api.investing_parser import fetch_full_analysis, format_investing_analysis, FOREX_PAIRS
+from api.investing_parser import fetch_full_analysis
 from api.utils import parse_json_response
+from settings_store import get_enabled_exchanges
 
 logger = get_logger("tradesphere.scanner")
 
@@ -385,7 +385,9 @@ def _parse_signal_response(raw: str) -> dict | None:
 async def run_full_scan(exchanges: list[str] = None) -> list[dict]:
     """Полное сканирование рынка. Возвращает список сигналов."""
     if exchanges is None:
-        exchanges = DEFAULT_EXCHANGES
+        exchanges = [ex for ex in get_enabled_exchanges() if ex in EXCHANGES]
+        if not exchanges:
+            exchanges = DEFAULT_EXCHANGES
 
     signals = []
     total_scanned = 0
@@ -576,54 +578,3 @@ FOREX_SIGNAL_PROMPT = """Ты — TradeSignal AI для бинарных опц�
 }
 
 Будь ОЧЕНЬ строг. Только сигналы с 85%+."""
-
-
-# ─── Форматирование сообщений ───────────────────────────────
-
-def format_signal_message(signal: dict) -> str:
-    """Форматирует сигнал для отправки в Telegram."""
-    direction = signal.get("direction", "?")
-    pair = signal.get("pair", "?")
-    confidence = signal.get("confidence", 0)
-    entry = signal.get("entry_price", 0)
-    duration = signal.get("trade_duration", "?")
-    exchange = signal.get("exchange", "Binance")
-    tf = signal.get("timeframe", "?")
-    reasoning = signal.get("reasoning", "")
-
-    if "ПОКУПКА" in str(direction) or "BUY" in str(direction):
-        emoji = "🟢"
-        dir_text = "ПОКУПКА"
-    else:
-        emoji = "🔴"
-        dir_text = "ПРОДАЖА"
-
-    lines = [
-        f"{emoji} СИГНАЛ: {dir_text} {pair}",
-        f"",
-        f"📊 Площадка: {exchange}",
-        f"⏱ Таймфрейм: {tf}",
-        f"🎯 Уверенность: {confidence}%",
-        f"",
-        f"💰 Вход: {entry}",
-        f"⏰ Длительность: {duration}",
-    ]
-
-    available = signal.get("available_on", [])
-    if available and len(available) > 1:
-        lines.append(f"🏦 Доступно на: {', '.join(available)}")
-
-    lines.append("")
-    lines.append("📝 Почему:")
-    lines.append(f"{reasoning}")
-
-    ind = signal.get("indicators", {})
-    if ind:
-        lines.append("")
-        lines.append("📊 Индикаторы:")
-        if ind.get("rsi"): lines.append(f"  RSI: {ind['rsi']}")
-        if ind.get("adx"): lines.append(f"  ADX: {ind['adx']}")
-        if ind.get("supertrend"): lines.append(f"  SuperTrend: {ind['supertrend']}")
-        if ind.get("confluence"): lines.append(f"  Конфлюэнс: {ind['confluence']}%")
-
-    return "\n".join(lines)

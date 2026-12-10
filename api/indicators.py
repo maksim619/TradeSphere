@@ -31,19 +31,6 @@ def _sma(data: list[float], period: int) -> list:
     return result
 
 
-def _wilder_smooth(data: list[float], period: int) -> list:
-    """Wilder's smoothing (для RSI, ATR, ADX)."""
-    if len(data) < period:
-        return [None] * len(data)
-    result = [None] * (period - 1)
-    result.append(sum(data[:period]) / period)
-    for i in range(period, len(data)):
-        result.append((result[-1] * (period - 1) + data[i]) / period)
-    return result
-
-
-# ─── ТРЕНДОВЫЕ ИНДИКАТОРЫ ───────────────────────────────────
-
 def ema(candles: list[dict], periods: list[int] | None = None) -> dict:
     if periods is None:
         periods = [9, 21, 50, 200]

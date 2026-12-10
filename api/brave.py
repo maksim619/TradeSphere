@@ -1,28 +1,30 @@
 # ═══════════════════════════════════════════════════════════════
 # NewsAPI — поиск новостей (бесплатно, 100 запр/день)
-# Ключ: https://newsapi.org/register
+# Ключ задаётся в .env: NEWSAPI_KEY.
 # ═══════════════════════════════════════════════════════════════
 
 import os
-from dotenv import load_dotenv
+
 from api.http_client import request_with_retry
 
-load_dotenv()
-
 API_URL = "https://newsapi.org/v2/everything"
-API_KEY = os.getenv("NEWSAPI_KEY", "")
+
+
+def _api_key() -> str:
+    return os.getenv("NEWSAPI_KEY", "").strip()
 
 
 async def search_news(query: str, count: int = 5) -> str:
-    if not API_KEY:
-        return "[NewsAPI: ключ не задан. Получить бесплатно: https://newsapi.org/]"
+    api_key = _api_key()
+    if not api_key:
+        return "[NewsAPI: ключ не задан. Добавьте NEWSAPI_KEY в .env.]"
 
     params = {
         "q": query,
         "language": "en",
         "pageSize": count,
         "sortBy": "publishedAt",
-        "apiKey": API_KEY,
+        "apiKey": api_key,
     }
 
     try:

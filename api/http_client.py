@@ -5,6 +5,7 @@
 
 import asyncio
 import logging
+import socket
 from typing import Any, Optional
 
 import aiohttp
@@ -42,9 +43,17 @@ def get_session() -> aiohttp.ClientSession:
         # Сессия из другого loop: закрыть её из текущего нельзя, отбрасываем.
         _session = None
     if _session is None or _session.closed:
+        # trust_env=True — aiohttp сам берёт HTTP(S)_PROXY из окружения.
         _session = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=30),
-            connector=aiohttp.TCPConnector(limit=50, ttl_dns_cache=300),
+            connector=aiohttp.TCPConnector(
+                limit=50,
+                ttl_dns_cache=300,
+                keepalive_timeout=120,
+                family=socket.AF_INET,
+                enable_cleanup_closed=True,
+            ),
+            trust_env=True,
         )
         _session_loop = loop
     return _session
@@ -87,6 +96,9 @@ async def request_with_retry(
                         delay = float(retry_after)
                     await asyncio.sleep(delay)
                     continue
+                # Читаем тело до выхода из контекста: после release()
+                # поток закрыт и resp.json()/resp.text() упадут.
+                await resp.read()
                 return resp
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as e:
             if attempt >= retries - 1:
@@ -100,18 +112,6 @@ async def request_with_retry(
 async def get_json(url: str, **kwargs: Any) -> Optional[Any]:
     """GET запрос, возвращает JSON (или None при ошибке)."""
     resp = await request_with_retry("GET", url, **kwargs)
-    if resp is None or resp.status != 200:
-        return None
-    try:
-        return await resp.json()
-    except (aiohttp.ClientError, ValueError):
-        return None
-
-
-async def post_json(url: str, *, json: Optional[dict] = None, headers: Optional[dict] = None,
-                    **kwargs: Any) -> Optional[Any]:
-    """POST запрос с JSON, возвращает JSON (или None при ошибке)."""
-    resp = await request_with_retry("POST", url, json=json, headers=headers, **kwargs)
     if resp is None or resp.status != 200:
         return None
     try:

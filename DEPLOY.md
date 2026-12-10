@@ -50,8 +50,37 @@ git clone <URL_РЕПОЗИТОРИЯ> .
 ```bash
 cd /opt/tradesphere
 cp .env.example .env
-nano .env   # вставьте OPENROUTER_API_KEY, MODEL_NAME, DEEPSEEK_MODEL
+nano .env
 ```
+
+Минимум для сервера:
+- `DEEPSEEK_API_KEY` — единственный AI-ключ.
+- `DEEPSEEK_DIRECT_MODEL` — текстовая модель DeepSeek, по умолчанию `deepseek-flash`.
+- `DEEPSEEK_EFFORT` — `low` для скорости, `high` для глубины анализа.
+- `DEEPSEEK_VISION_MODEL` — vision-модель DeepSeek для скриншотов, если поддерживается API.
+- `TRUST_PROXY_HEADERS=true` — только если приложение стоит за вашим Caddy/Nginx/Cloudflare, иначе rate-limit будет считать всех одним IP.
+
+API-ключи задаются только в `.env`. В приложении остался только выбор бирж — вкладка **🏦 БИРЖИ**; данные бирж публичные и ключей не требуют.
+
+Сайт и терминал — публичные, без Telegram. Лендинг: `/`, терминал: `/app`.
+Для установки как приложения нужен HTTPS-домен (PWA).
+Windows-версия скачивается с `/download/windows` — ZIP с `Setup.exe`.
+Установщик создаёт ярлыки на рабочем столе и в меню «Пуск», приложение
+открывается в отдельном окне Chrome/Edge.
+Telegram-бот по умолчанию отключён (`TELEGRAM_ENABLED=false`).
+
+Терминал и API требуют аккаунт и подписку: `REQUIRE_AUTH=true`,
+`REQUIRE_SUBSCRIPTION=true`. Пользователи регистрируются на `/auth`.
+Для входа через Google/Яндекс/ВКонтакте/Facebook задайте `*_CLIENT_ID`/`*_CLIENT_SECRET`
+и добавьте callback-URL `/api/auth/oauth/<provider>/callback` в консоли провайдера.
+Выдавайте ключи через `tools/create_subscription.py` или
+`/api/admin/subscriptions` с `ADMIN_TOKEN`. Для тестового сервера можно
+временно задать `REQUIRE_AUTH=false` и/или `REQUIRE_SUBSCRIPTION=false`.
+
+Для онлайн-оплаты заполните ключи ЮKassa, Robokassa, CloudPayments, Payeer и/или
+FreeKassa и укажите их webhook URL вида
+`https://<домен>/api/payments/<provider>`. После оплаты подписка выдаётся
+автоматически и привязывается к аккаунту.
 
 ---
 
@@ -140,3 +169,5 @@ sudo journalctl -u tradesphere -f   # логи
 - VPS: закройте всё кроме 22 (SSH), 80, 443. Порт 8000 наружу открывать не нужно —
   обращайтесь к приложению через Caddy/Nginx.
 - Создайте резервную копию тома: `docker run --rm -v tradesphere_data:/d -v $PWD:/backup alpine tar czf /backup/tradesphere_data.tar.gz -C /d .`
+- API-ключи хранятся только в `.env`, не в SQLite. Резервная копия БД не содержит секретов.
+- Вкладка «БИРЖИ» не требует пароля: она меняет только список публичных источников цен.

@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "tradesphere"
-version = "0.3.0"
+version = "0.7.0"
 description = "TradeSphere — AI-powered trading analyst (Web)"
 authors = ["TradeSphere Team"]
 readme = "README.md"

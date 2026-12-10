@@ -3,8 +3,8 @@ import re
 from typing import List
 
 from database import (
-    add_knowledge_chunks, get_all_knowledge, get_all_knowledge_flat,
-    delete_knowledge, clear_knowledge, count_knowledge,
+    add_knowledge_chunks, get_all_knowledge,
+    delete_knowledge, clear_knowledge,
 )
 
 CHUNK_SIZE = 1500
@@ -41,10 +41,6 @@ def save_text_to_knowledge(source: str, text: str, title: str = "") -> int:
         return 0
     add_knowledge_chunks(source, chunks, title=title or source)
     return len(chunks)
-
-
-def get_knowledge_stats() -> dict:
-    return {"count": count_knowledge()}
 
 
 def remove_knowledge(chunk_id: int) -> None:

@@ -2,11 +2,16 @@
 # TradeSphere — локальная БД SQLite (история + база знаний + FTS5)
 # ═══════════════════════════════════════════════════════════════
 
-import sqlite3
 import datetime
 import os
 import threading
 from contextlib import contextmanager
+
+from db_compat import (
+    IS_POSTGRES,
+    connect as db_connect,
+    table_columns,
+)
 
 # Каталог данных (персистентность в Docker): переопределяется через env DATA_DIR
 _DATA_DIR = os.path.join(os.getenv("DATA_DIR", os.path.dirname(os.path.abspath(__file__))))
@@ -16,11 +21,11 @@ DB_PATH = os.path.join(_DATA_DIR, "tradesphere.db")
 MAX_KNOWLEDGE_CHUNKS = 200
 
 # Глобальная сессия с потокобезопасностью
-_conn: sqlite3.Connection | None = None
+_conn = None
 _conn_lock = threading.Lock()
 
 
-def get_connection() -> sqlite3.Connection:
+def get_connection():
     """Возвращает общее (pool) соединение SQLite с поддержкой потоков.
 
     Одно соединение на процесс, check_same_thread=False,
@@ -30,10 +35,7 @@ def get_connection() -> sqlite3.Connection:
     global _conn
     with _conn_lock:
         if _conn is None:
-            _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
-            _conn.row_factory = sqlite3.Row
-            _conn.execute("PRAGMA journal_mode=WAL")
-            _conn.execute("PRAGMA busy_timeout=5000")
+            _conn = db_connect(DB_PATH)
         return _conn
 
 
@@ -73,21 +75,25 @@ def init_db() -> None:
                 added_at TEXT DEFAULT (datetime('now'))
             )
         """)
-        conn.execute("""
-            CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
-                content, tokenize='unicode61'
-            )
-        """)
+        if not IS_POSTGRES:
+            conn.execute("""
+                CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+                    content, tokenize='unicode61'
+                )
+            """)
         conn.commit()
         _migrate_add_title(conn)
-        _rebuild_fts(conn)
+        if not IS_POSTGRES:
+            _rebuild_fts(conn)
         _init_rate_limiter(conn)
 
 
 def _migrate_add_title(conn) -> None:
     """Добавляет колонку title, если её нет (миграция со старой версии)."""
+    if IS_POSTGRES:
+        return
     try:
-        cols = [r[1] for r in conn.execute("PRAGMA table_info(knowledge_base)").fetchall()]
+        cols = table_columns(conn, "knowledge_base")
         if "title" not in cols:
             conn.execute("ALTER TABLE knowledge_base ADD COLUMN title TEXT")
             conn.commit()
@@ -96,10 +102,9 @@ def _migrate_add_title(conn) -> None:
 
 
 def _rebuild_fts(conn) -> None:
-    """Перестраивает FTS-индекс из содержимого knowledge_base.
-
-    rowid в FTS-таблице = id в knowledge_base.
-    """
+    """Перестраивает FTS-индекс из содержимого knowledge_base."""
+    if IS_POSTGRES:
+        return
     try:
         conn.execute("DELETE FROM knowledge_fts")
         rows = conn.execute("SELECT id, content FROM knowledge_base").fetchall()
@@ -137,20 +142,8 @@ def get_history(limit: int = 100, offset: int = 0) -> list:
 def count_history() -> int:
     conn = get_connection()
     with _conn_lock:
-        n = conn.execute("SELECT COUNT(*) FROM history").fetchone()[0]
+        n = conn.execute("SELECT COUNT(*) AS n FROM history").fetchone()["n"]
     return n
-
-
-def close_db() -> None:
-    """Закрывает глобальное соединение (для тестов / завершения)."""
-    global _conn
-    with _conn_lock:
-        if _conn is not None:
-            try:
-                _conn.close()
-            except Exception:
-                pass
-            _conn = None
 
 
 def clear_history() -> None:
@@ -163,7 +156,7 @@ def clear_history() -> None:
 def add_knowledge_chunks(source: str, chunks: list, title: str = "") -> None:
     """Сохранить фрагменты текста в базу знаний + обновить FTS."""
     with _cursor() as cur:
-        count = cur.execute("SELECT COUNT(*) FROM knowledge_base").fetchone()[0]
+        count = cur.execute("SELECT COUNT(*) AS n FROM knowledge_base").fetchone()["n"]
         if count + len(chunks) > MAX_KNOWLEDGE_CHUNKS:
             excess = count + len(chunks) - MAX_KNOWLEDGE_CHUNKS
             cur.execute(
@@ -175,15 +168,15 @@ def add_knowledge_chunks(source: str, chunks: list, title: str = "") -> None:
                 "INSERT INTO knowledge_base (source, title, chunk_index, content) VALUES (?, ?, ?, ?)",
                 (source, title or source, i, chunk),
             )
-        # Обновляем FTS для новых чанков
-        cur.execute("DELETE FROM knowledge_fts")
-        rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
-        for r in rows:
-            if r["content"]:
-                cur.execute(
-                    "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
-                    (r["id"], r["content"]),
-                )
+        if not IS_POSTGRES:
+            cur.execute("DELETE FROM knowledge_fts")
+            rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
+            for r in rows:
+                if r["content"]:
+                    cur.execute(
+                        "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
+                        (r["id"], r["content"]),
+                    )
 
 
 def get_all_knowledge() -> list:
@@ -196,20 +189,12 @@ def get_all_knowledge() -> list:
                 source,
                 MIN(title) as title,
                 MIN(added_at) as added_at,
-                MAX(content) as content,
+                MIN(content) as content,
                 COUNT(*) as chunk_count
             FROM knowledge_base
             GROUP BY source
             ORDER BY MIN(added_at) DESC
         """).fetchall()
-    return [dict(r) for r in rows]
-
-
-def get_all_knowledge_flat() -> list:
-    """Все фрагменты без группировки (для поиска)."""
-    conn = get_connection()
-    with _conn_lock:
-        rows = conn.execute("SELECT * FROM knowledge_base ORDER BY added_at DESC").fetchall()
     return [dict(r) for r in rows]
 
 
@@ -219,26 +204,28 @@ def delete_knowledge(chunk_id: int) -> None:
         row = cur.execute("SELECT source FROM knowledge_base WHERE id = ?", (chunk_id,)).fetchone()
         if row:
             cur.execute("DELETE FROM knowledge_base WHERE source = ?", (row["source"],))
-        cur.execute("DELETE FROM knowledge_fts")
-        rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
-        for r in rows:
-            if r["content"]:
-                cur.execute(
-                    "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
-                    (r["id"], r["content"]),
-                )
+        if not IS_POSTGRES:
+            cur.execute("DELETE FROM knowledge_fts")
+            rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
+            for r in rows:
+                if r["content"]:
+                    cur.execute(
+                        "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
+                        (r["id"], r["content"]),
+                    )
 
 
 def clear_knowledge() -> None:
     with _cursor() as cur:
         cur.execute("DELETE FROM knowledge_base")
-        cur.execute("DELETE FROM knowledge_fts")
+        if not IS_POSTGRES:
+            cur.execute("DELETE FROM knowledge_fts")
 
 
 def count_knowledge() -> int:
     conn = get_connection()
     with _conn_lock:
-        n = conn.execute("SELECT COUNT(*) FROM knowledge_base").fetchone()[0]
+        n = conn.execute("SELECT COUNT(*) AS n FROM knowledge_base").fetchone()["n"]
     return n
 
 
@@ -252,6 +239,15 @@ def search_knowledge(query: str, top_n: int = 3) -> list:
         return []
 
     conn = get_connection()
+    if IS_POSTGRES:
+        with _conn_lock:
+            rows = conn.execute(
+                "SELECT * FROM knowledge_base WHERE content ILIKE ? "
+                "ORDER BY added_at DESC LIMIT ?",
+                (f"%{query}%", top_n),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     with _conn_lock:
         try:
             # Заменяем запрос на FTS5-синтаксис (OR по словам)
@@ -266,7 +262,7 @@ def search_knowledge(query: str, top_n: int = 3) -> list:
                    ORDER BY rank LIMIT ?""",
                 (fts_query, top_n),
             ).fetchall()
-        except sqlite3.OperationalError:
+        except Exception:
             rows = []
     if rows:
         return [dict(r) for r in rows]
@@ -325,6 +321,14 @@ def rate_allow(key: str, max_requests: int, window_seconds: int) -> bool:
 
     Возвращает True, если запрос разрешён. Persistent между рестартами.
     """
+    try:
+        from api.redis_store import REDIS_URL, rate_allow_redis
+
+        if REDIS_URL:
+            return rate_allow_redis(key, max_requests, window_seconds)
+    except Exception:
+        pass
+
     conn = get_connection()
     with _conn_lock:
         now = __import__("time").time()
@@ -354,18 +358,3 @@ def rate_allow(key: str, max_requests: int, window_seconds: int) -> bool:
         conn.commit()
         return True
 
-
-def rate_remaining(key: str, max_requests: int, window_seconds: int) -> int:
-    """Сколько запросов осталось у ключа."""
-    conn = get_connection()
-    with _conn_lock:
-        now = __import__("time").time()
-        row = conn.execute(
-            "SELECT count, window_start FROM rate_limits WHERE key = ?", (key,)
-        ).fetchone()
-        if row is None:
-            return max_requests
-        count, window_start = row["count"], row["window_start"]
-        if now - window_start >= window_seconds:
-            return max_requests
-        return max(0, max_requests - count)

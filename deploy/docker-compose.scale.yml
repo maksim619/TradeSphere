@@ -1,0 +1,184 @@
+# Кластер TradeSphere: 8 app-инстансов, Nginx, PostgreSQL, Redis,
+# worker сканера, бот, Prometheus и Grafana.
+#
+# Запуск из корня проекта:
+#   docker compose -f deploy/docker-compose.scale.yml up -d --build
+#
+# Нужен .env с DEEPSEEK_API_KEY и паролем POSTGRES_PASSWORD.
+
+x-app: &app
+  build:
+    context: ..
+    dockerfile: Dockerfile
+  image: tradesphere:latest
+  restart: unless-stopped
+  env_file:
+    - ../.env
+  environment:
+    WEB_PORT: "8000"
+    DATA_DIR: /app/data
+    DATABASE_URL: postgresql://tradesphere:${POSTGRES_PASSWORD:-tradesphere}@postgres:5432/tradesphere
+    REDIS_URL: redis://redis:6379/0
+    RUN_BACKGROUND_TASKS: "false"
+    TRUST_PROXY_HEADERS: "true"
+    CORS_ORIGINS: ${APP_URL:-https://example.com}
+    AI_MAX_CONCURRENCY: "8"
+    AI_QUEUE_TIMEOUT: "30"
+  volumes:
+    - app_data:/app/data
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)"]
+    interval: 30s
+    timeout: 10s
+    start_period: 30s
+    retries: 3
+  expose:
+    - "8000"
+
+services:
+  app1: { <<: *app }
+  app2: { <<: *app }
+  app3: { <<: *app }
+  app4: { <<: *app }
+  app5: { <<: *app }
+  app6: { <<: *app }
+  app7: { <<: *app }
+  app8: { <<: *app }
+
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: tradesphere:latest
+    command: ["python", "worker.py"]
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      DATA_DIR: /app/data
+      DATABASE_URL: postgresql://tradesphere:${POSTGRES_PASSWORD:-tradesphere}@postgres:5432/tradesphere
+      REDIS_URL: redis://redis:6379/0
+      RUN_BACKGROUND_TASKS: "true"
+      AI_MAX_CONCURRENCY: "8"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Telegram отключён по умолчанию. Запуск только вручную:
+  # docker compose -f deploy/docker-compose.scale.yml --profile telegram up -d bot
+  bot:
+    profiles: ["telegram"]
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: tradesphere:latest
+    command: ["python", "telegram_bot.py"]
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      DATA_DIR: /app/data
+      DATABASE_URL: postgresql://tradesphere:${POSTGRES_PASSWORD:-tradesphere}@postgres:5432/tradesphere
+      REDIS_URL: redis://redis:6379/0
+      INTERNAL_API_URL: http://nginx
+      EXTERNAL_APP: "true"
+      TELEGRAM_ENABLED: "true"
+      RUN_BACKGROUND_TASKS: "false"
+    volumes:
+      - app_data:/app/data
+    depends_on:
+      - nginx
+      - postgres
+      - redis
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app1
+      - app2
+      - app3
+      - app4
+      - app5
+      - app6
+      - app7
+      - app8
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tradesphere
+      POSTGRES_USER: tradesphere
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tradesphere}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tradesphere -d tradesphere"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    restart: unless-stopped
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app1
+      - app2
+      - app3
+      - app4
+      - app5
+      - app6
+      - app7
+      - app8
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - grafanadata:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  app_data:
+  pgdata:
+  redisdata:
+  promdata:
+  grafanadata:

@@ -1,7 +1,10 @@
 # ═══════════════════════════════════════════════════════════════
 # TradeSphere — E2E-тесты против запущенного сервера :8000
-# Требуют: работающий web_app.py, доступ в интернет (OpenRouter)
+# Требуют: работающий web_app.py, доступ в интернет (DeepSeek)
 # ═══════════════════════════════════════════════════════════════
+
+import io
+import zipfile
 
 import pytest
 
@@ -74,6 +77,69 @@ class TestSmoke:
         r = client.get("/")
         assert r.status_code == 200
         assert "TradeSphere" in r.text
+        assert "Установить приложение" in r.text
+
+    def test_app_page(self, client):
+        r = client.get("/app")
+        assert r.status_code == 200
+        assert "TradeSphere" in r.text
+        assert "tgGate" not in r.text
+
+    def test_auth_page(self, client):
+        r = client.get("/auth")
+        assert r.status_code == 200
+        assert "РЕГИСТРАЦИЯ" in r.text
+        assert "auth.js" in r.text
+
+    def test_pwa_manifest(self, client):
+        r = client.get("/manifest.webmanifest")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["start_url"] == "/app"
+        assert data["display"] == "standalone"
+        assert data["icons"]
+
+    def test_service_worker(self, client):
+        r = client.get("/sw.js")
+        assert r.status_code == 200
+        assert "tradesphere-shell" in r.text
+
+    def test_seo_files(self, client):
+        robots = client.get("/robots.txt")
+        assert robots.status_code == 200
+        assert "Sitemap:" in robots.text
+        sitemap = client.get("/sitemap.xml")
+        assert sitemap.status_code == 200
+        assert "<urlset" in sitemap.text
+        image = client.get("/static/og-image.png")
+        assert image.status_code == 200
+        assert image.headers["content-type"].startswith("image/png")
+        home = client.get("/").text
+        assert 'application/ld+json' in home
+        assert "/static/og-image.png" in home
+
+    def test_windows_download(self, client):
+        r = client.get("/download/windows")
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("application/zip")
+        assert "TradeSphere-Setup.zip" in r.headers["content-disposition"]
+        archive = zipfile.ZipFile(io.BytesIO(r.content))
+        names = set(archive.namelist())
+        assert {
+            "Setup.exe", "TradeSphere.exe", "Uninstall.exe",
+            "config.ini", "README.txt", "TradeSphere.bat",
+        } <= names
+        launcher = archive.read("TradeSphere.bat").decode("utf-8")
+        assert "/app" in launcher
+
+    def test_web_auth_config(self, client):
+        r = client.get("/api/auth/config")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["web_mode"] is True
+        assert data["telegram_required"] is False
+        assert "auth_required" in data
+        assert data["registration_enabled"] is True
 
     def test_static_js_has_exchange_select(self, client):
         r = client.get("/static/app.js")
@@ -87,8 +153,16 @@ class TestSmoke:
         assert r.status_code == 200
         assert ".da-block" in r.text
 
+    def test_subscription_plans(self, client):
+        r = client.get("/api/subscription/plans")
+        assert r.status_code == 200
+        plans = r.json()["plans"]
+        assert {p["id"] for p in plans} == {"pro", "premium"}
+
     def test_signal_pairs(self, client):
         r = client.get("/api/signal/pairs")
+        if r.status_code in (401, 402):
+            pytest.skip("нужны аккаунт и TEST_SUBSCRIPTION_KEY")
         assert r.status_code == 200
         d = r.json()
         assert {"crypto", "forex", "commodities", "stocks"} <= set(d)
@@ -96,10 +170,12 @@ class TestSmoke:
 
     def test_status_services(self, client):
         r = client.get("/api/status")
+        if r.status_code in (401, 402):
+            pytest.skip("нужны аккаунт и TEST_SUBSCRIPTION_KEY")
         assert r.status_code == 200
         services = {s["service"]: s["status"] for s in r.json()["services"]}
-        assert "openrouter" in services
-        assert services["openrouter"] == "ok", services
+        assert "deepseek" in services
+        assert services["deepseek"] == "ok", services
         assert services.get("bybit") == "ok", services
 
     def test_exchange_prices_endpoint(self, client):
@@ -141,7 +217,7 @@ class TestSmoke:
             data={"exchange": "no_such_exchange", "use_knowledge": "false"},
         )
         assert r.status_code == 200
-        assert r.json()["exchange"] == "Автоопределение"
+        assert r.json()["exchange"] == "Авто"
 
 
 # ─── Анализ скриншота: три типа платформ ─────────────────────
@@ -249,7 +325,7 @@ class TestOtherAIEndpoints:
         )
         assert r.status_code == 200, r.text[:500]
         d = r.json()
-        assert d["exchange"] == "Автоопределение"
+        assert d["exchange"] == "Авто"
 
     def test_consult(self, client):
         r = client.post(

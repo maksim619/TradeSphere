@@ -43,3 +43,8 @@ DEPLOY.md
 README.md
 poetry.lock
 pyproject.toml
+
+# Encrypted settings and admin session keys
+**/.settings.key
+**/.session.key
+data/

@@ -4,13 +4,16 @@
 
 import io
 import math
+import os
 
 import httpx
 import pytest
+from dotenv import load_dotenv
 from PIL import Image, ImageDraw
 
+load_dotenv()
 
-BASE_URL = "http://127.0.0.1:8000"
+BASE_URL = os.getenv("TRADESPHERE_BASE_URL", "http://127.0.0.1:8000")
 
 
 @pytest.fixture(scope="session")
@@ -56,5 +59,12 @@ def server_up():
 
 @pytest.fixture(scope="session")
 def client(server_up):
-    with httpx.Client(base_url=server_up, timeout=150) as c:
+    key = os.getenv("TEST_SUBSCRIPTION_KEY", "").strip()
+    session = os.getenv("TEST_SESSION_TOKEN", "").strip()
+    headers = {}
+    if key:
+        headers["X-Subscription-Key"] = key
+    if session:
+        headers["X-Session-Token"] = session
+    with httpx.Client(base_url=server_up, timeout=150, headers=headers) as c:
         yield c

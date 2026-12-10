@@ -106,28 +106,3 @@ def save_signal_history(signal: dict):
         history = history[:MAX_HISTORY]
 
     SIGNAL_HISTORY_FILE.write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
-
-
-def get_signal_history(limit: int = 20) -> list:
-    """Получить историю отправленных сигналов."""
-    if not SIGNAL_HISTORY_FILE.exists():
-        return []
-    try:
-        history = json.loads(SIGNAL_HISTORY_FILE.read_text(encoding="utf-8"))
-        return history[:limit]
-    except Exception:
-        return []
-
-
-def get_cache_stats() -> dict:
-    """Статистика кэша."""
-    cache = _load_cache()
-    history = get_signal_history(1000)
-    now = time.time()
-    fresh = sum(1 for v in cache.values() if now - v.get("timestamp", 0) < CACHE_TTL)
-    return {
-        "cache_entries": len(cache),
-        "fresh_entries": fresh,
-        "total_signals": len(history),
-        "signals_24h": sum(1 for s in history if now - s.get("sent_at", 0) < 86400),
-    }

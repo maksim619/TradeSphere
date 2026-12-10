@@ -45,9 +45,3 @@ async def get_cached_market_data(key: str, fetcher: Callable, ttl: int = DEFAULT
     if value:
         set_cached(key, value, ttl)
     return value
-
-
-def clear_cache() -> None:
-    """Полная очистка кэша."""
-    with _lock:
-        _cache.clear()

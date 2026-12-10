@@ -3,7 +3,6 @@
 # Технический анализ для форекс пар (Pocket Option)
 # ═══════════════════════════════════════════════════════════════
 
-import json
 import re
 
 from bs4 import BeautifulSoup
@@ -83,103 +82,6 @@ HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
-
-
-async def fetch_technical_analysis(pair: str) -> dict | None:
-    """Получить технический анализ с Investing.com для пары."""
-    pair_info = FOREX_PAIRS.get(pair)
-    if not pair_info:
-        return None
-
-    url = f"{INVESTING_BASE}/currencies/{pair_info['slug']}-technical"
-    session = get_session()
-    try:
-        async with session.get(url, headers=HEADERS, timeout=15) as resp:
-            if resp.status != 200:
-                logger.warning("Investing.com returned %d for %s", resp.status, pair)
-                return None
-            html = await resp.text()
-    except Exception as e:
-        logger.error("Failed to fetch Investing.com for %s: %s", pair, e)
-        return None
-
-    return _parse_technical_page(html, pair)
-
-
-async def fetch_technical_summary(pair: str) -> dict | None:
-    """Получить сводку теханализа (сигналы Buy/Sell/Neutral)."""
-    pair_info = FOREX_PAIRS.get(pair)
-    if not pair_info:
-        return None
-
-    url = f"{INVESTING_BASE}/currencies/{pair_info['slug']}-technical"
-    session = get_session()
-    try:
-        async with session.get(url, headers=HEADERS, timeout=15) as resp:
-            if resp.status != 200:
-                return None
-            html = await resp.text()
-    except Exception:
-        return None
-
-    return _parse_summary(html, pair)
-
-
-async def fetch_oscillators(pair: str) -> dict | None:
-    """Получить данные осцилляторов."""
-    pair_info = FOREX_PAIRS.get(pair)
-    if not pair_info:
-        return None
-
-    url = f"{INVESTING_BASE}/currencies/{pair_info['slug']}-technical"
-    session = get_session()
-    try:
-        async with session.get(url, headers=HEADERS, timeout=15) as resp:
-            if resp.status != 200:
-                return None
-            html = await resp.text()
-    except Exception:
-        return None
-
-    return _parse_oscillators(html, pair)
-
-
-async def fetch_moving_averages(pair: str) -> dict | None:
-    """Получить данные скользящих средних."""
-    pair_info = FOREX_PAIRS.get(pair)
-    if not pair_info:
-        return None
-
-    url = f"{INVESTING_BASE}/currencies/{pair_info['slug']}-technical"
-    session = get_session()
-    try:
-        async with session.get(url, headers=HEADERS, timeout=15) as resp:
-            if resp.status != 200:
-                return None
-            html = await resp.text()
-    except Exception:
-        return None
-
-    return _parse_moving_averages(html, pair)
-
-
-async def fetch_pivot_points(pair: str) -> dict | None:
-    """Получить Pivot Points."""
-    pair_info = FOREX_PAIRS.get(pair)
-    if not pair_info:
-        return None
-
-    url = f"{INVESTING_BASE}/currencies/{pair_info['slug']}-pivot"
-    session = get_session()
-    try:
-        async with session.get(url, headers=HEADERS, timeout=15) as resp:
-            if resp.status != 200:
-                return None
-            html = await resp.text()
-    except Exception:
-        return None
-
-    return _parse_pivot_points(html, pair)
 
 
 async def fetch_full_analysis(pair: str) -> dict:
@@ -362,23 +264,6 @@ def _parse_pivot_points(html: str, pair: str) -> dict | None:
             result[level] = float(match.group(1))
 
     return result if result else None
-
-
-def _parse_technical_page(html: str, pair: str) -> dict | None:
-    """Полный парсинг страницы теханализа."""
-    summary = _parse_summary(html, pair)
-    oscillators = _parse_oscillators(html, pair)
-    ma = _parse_moving_averages(html, pair)
-
-    result = {"pair": pair}
-    if summary:
-        result.update(summary)
-    if oscillators:
-        result["oscillators"] = oscillators
-    if ma:
-        result["moving_averages"] = ma
-
-    return result if len(result) > 1 else None
 
 
 def format_investing_analysis(data: dict) -> str:

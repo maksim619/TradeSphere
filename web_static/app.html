@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>TradeSphere — Терминал трейдера</title>
+<meta name="description" content="AI-терминал трейдера: анализ скриншотов графиков, торговые сигналы, сравнение цен на биржах, консультант и калькулятор позиции.">
+<meta name="theme-color" content="#00ff66">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css?v=20261219">
+</head>
+<body>
+<div class="app">
+  <header class="header">
+    <a class="logo" href="/" title="На главную">TRADESPHERE</a>
+    <div class="header-actions">
+      <button class="install-btn" type="button" data-install-app aria-label="Установить приложение">
+        <span class="install-ico">⤓</span><span class="install-label">УСТАНОВИТЬ</span>
+      </button>
+      <a class="header-home" href="/">НА САЙТ</a>
+      <span class="plan-badge" id="planBadge" hidden>PRO</span>
+      <div class="status"><span class="dot"></span><span id="online">ONLINE</span></div>
+    </div>
+  </header>
+
+  <div class="topbar">
+    <button class="nav-toggle" id="navToggle" aria-label="Открыть меню" aria-expanded="false">
+      <span class="nav-stripe"></span>
+      <span class="nav-stripe"></span>
+      <span class="nav-stripe"></span>
+    </button>
+    <div class="nav-current" id="navCurrent">АНАЛИЗ</div>
+    <div class="nav-hint">РАЗДЕЛЫ</div>
+  </div>
+
+  <div class="nav-overlay" id="navOverlay"></div>
+  <nav class="nav" id="nav" aria-label="Разделы приложения">
+    <div class="nav-drawer-head">
+      <span class="nav-drawer-title">РАЗДЕЛЫ</span>
+      <button class="nav-close" id="navClose" aria-label="Закрыть меню">✕</button>
+    </div>
+    <button class="nav-btn active" data-tab="chart"><span class="ico">📈</span>АНАЛИЗ</button>
+    <button class="nav-btn" data-tab="compare"><span class="ico">💱</span>СРАВНЕНИЕ</button>
+    <button class="nav-btn" data-tab="signals"><span class="ico">⚡</span>СИГНАЛЫ</button>
+    <button class="nav-btn" data-tab="subscription"><span class="ico">💳</span>ПОДПИСКА</button>
+    <button class="nav-btn" data-tab="recommend"><span class="ico">💡</span>ПРОГНОЗ</button>
+    <button class="nav-btn" data-tab="consult"><span class="ico">🎓</span>КОНСУЛЬТАНТ</button>
+    <button class="nav-btn" data-tab="knowledge"><span class="ico">📚</span>ЗНАНИЯ</button>
+    <button class="nav-btn" data-tab="calculator"><span class="ico">🧮</span>КАЛЬКУЛЯТОР</button>
+    <button class="nav-btn" data-tab="settings"><span class="ico">🏦</span>БИРЖИ</button>
+    <button class="nav-btn" data-tab="help"><span class="ico">❓</span>ПОМОЩЬ</button>
+  </nav>
+
+  <main class="content" id="content"></main>
+</div>
+<script src="/static/app.js?v=20261219"></script>
+</body>
+</html>
