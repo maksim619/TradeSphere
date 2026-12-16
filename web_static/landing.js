@@ -1,4 +1,4 @@
-/* TradeSphere — лендинг: меню, анимации, установка PWA */
+/* TradeSphere — лендинг: меню, анимации, установка PWA, вирусные эффекты */
 (function () {
   'use strict';
 
@@ -11,12 +11,14 @@
 
   if (year) year.textContent = new Date().getFullYear();
 
+  // Header скролл эффект
   function onScroll() {
-    if (header) header.classList.toggle('scrolled', window.scrollY > 12);
+    if (header) header.classList.toggle('scrolled', window.scrollY > 20);
   }
   onScroll();
   window.addEventListener('scroll', onScroll, { passive: true });
 
+  // Мобильное меню
   function closeMenu() {
     if (!nav || !menuBtn) return;
     nav.classList.remove('open');
@@ -64,7 +66,7 @@
       return;
     }
     const started = performance.now();
-    const duration = 1200;
+    const duration = 1400;
     function frame(now) {
       const progress = Math.min(1, (now - started) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
@@ -82,7 +84,7 @@
           counterObserver.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.6 });
+    }, { threshold: 0.55 });
     counters.forEach((element) => counterObserver.observe(element));
   } else {
     counters.forEach(animateCounter);
@@ -99,7 +101,7 @@
           observer.unobserve(entry.target);
         }
       });
-    }, { threshold: 0.12, rootMargin: '0px 0px -40px' });
+    }, { threshold: 0.1, rootMargin: '0px 0px -50px' });
     revealItems.forEach((item) => observer.observe(item));
   } else {
     revealItems.forEach((item) => item.classList.add('visible'));
@@ -116,7 +118,7 @@
     });
   });
 
-  // Подписка
+  // Подписка — модалка
   const modal = document.getElementById('subscriptionModal');
   const subscribeForm = document.getElementById('subscribeForm');
   const keyForm = document.getElementById('keyForm');
@@ -206,7 +208,7 @@
           plan: planInput ? planInput.value : 'pro',
           note: note ? note.value.trim() : '',
         });
-        if (subscribeResult) subscribeResult.textContent = data.message;
+        if (subscribeResult) subscribeResult.textContent = data.message || 'Заявка принята. Мы свяжемся с вами.';
         const chosenPlan = planInput ? planInput.value : 'pro';
         subscribeForm.reset();
         setModalPlan(chosenPlan);
@@ -236,7 +238,7 @@
           key: input ? input.value.trim() : '',
         });
         if (keyResult) keyResult.textContent = 'Ключ активирован. Открываем терминал…';
-        setTimeout(() => { window.location.href = '/app'; }, 500);
+        setTimeout(() => { window.location.href = '/app'; }, 600);
       } catch (error) {
         if (error.status === 401 && error.data && error.data.auth_url) {
           window.location.href = error.data.auth_url;
@@ -246,6 +248,7 @@
           keyResult.textContent = error.message;
           keyResult.classList.add('error');
         }
+      } finally {
         if (submit) submit.disabled = false;
       }
     });
@@ -322,4 +325,15 @@
 
   if (isStandalone()) hideInstallButtons();
   registerServiceWorker();
+
+  // Вирусный эффект: пульсирующая кнопка главного действия
+  const primaryBtns = document.querySelectorAll('.btn-primary');
+  primaryBtns.forEach(btn => {
+    btn.addEventListener('mouseenter', () => {
+      btn.style.boxShadow = '0 0 0 1px rgba(0,255,102,.4), 0 15px 55px rgba(0,255,102,.45)';
+    });
+    btn.addEventListener('mouseleave', () => {
+      btn.style.boxShadow = '';
+    });
+  });
 })();

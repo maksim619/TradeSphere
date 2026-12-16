@@ -791,6 +791,13 @@ async def subscription_info(request: Request):
         "plan": "premium" if not REQUIRE_SUBSCRIPTION else "free",
         "full_access": not REQUIRE_SUBSCRIPTION,
         "subscription_required": REQUIRE_SUBSCRIPTION,
+        "free_plan": {
+            "id": "free",
+            "name": "FREE",
+            "price": 0,
+            "currency": "RUB",
+            "daily_ai": 5,
+        },
     }
 
 

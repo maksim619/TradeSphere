@@ -1672,6 +1672,52 @@ async function calculatorTab() {
 
 const renderers = { chart: chartTab, compare: compareTab, signals: signalsTab, subscription: subscriptionTab, recommend: recommendTab, consult: consultTab, knowledge: knowledgeTab, calculator: calculatorTab, settings: settingsTab, help: helpTab };
 
+// ── Тосты (уведомления) ──
+let toastContainer = null;
+function ensureToastContainer() {
+  if (toastContainer) return toastContainer;
+  toastContainer = document.createElement('div');
+  toastContainer.style.cssText = 'position:fixed;top:20px;right:20px;z-index:10000;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
+  document.body.appendChild(toastContainer);
+  return toastContainer;
+}
+function toast(message, type = 'info', duration = 4000) {
+  const container = ensureToastContainer();
+  const el = document.createElement('div');
+  const colors = {
+    info: 'var(--green-dim)',
+    success: 'var(--green)',
+    error: 'var(--red)',
+    warn: 'var(--yellow)',
+  };
+  el.style.cssText = `
+    background: var(--panel-2);
+    border: 1px solid ${colors[type] || colors.info};
+    color: var(--text);
+    padding: 12px 16px;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.5);
+    min-width: 260px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    animation: toastIn .3s ease;
+    pointer-events: auto;
+  `;
+  el.textContent = message;
+  container.appendChild(el);
+  setTimeout(() => {
+    el.style.animation = 'toastOut .3s ease';
+    setTimeout(() => el.remove(), 300);
+  }, duration);
+}
+const style = document.createElement('style');
+style.textContent = `
+  @keyframes toastIn { from { opacity:0; transform: translateX(20px); } to { opacity:1; transform: translateX(0); } }
+  @keyframes toastOut { from { opacity:1; transform: translateX(0); } to { opacity:0; transform: translateX(20px); } }
+`;
+document.head.appendChild(style);
+
 navBtns.forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 const urlParams = new URLSearchParams(location.search);
 const hashParams = new URLSearchParams(location.hash.startsWith('#') ? location.hash.slice(1) : '');

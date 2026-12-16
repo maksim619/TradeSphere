@@ -157,7 +157,7 @@ class TestSmoke:
         r = client.get("/api/subscription/plans")
         assert r.status_code == 200
         plans = r.json()["plans"]
-        assert {p["id"] for p in plans} == {"pro", "premium"}
+        assert {p["id"] for p in plans} == {"free", "pro", "premium"}
 
     def test_signal_pairs(self, client):
         r = client.get("/api/signal/pairs")

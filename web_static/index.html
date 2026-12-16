@@ -35,12 +35,16 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"TradeSphere","url":"/","logo":"/static/icons/icon-512.png"},{"@type":"WebSite","name":"TradeSphere","url":"/","inLanguage":"ru"},{"@type":"SoftwareApplication","name":"TradeSphere","applicationCategory":"FinanceApplication","operatingSystem":"Web","description":"AI-терминал трейдера: анализ скриншотов графиков, торговые сигналы, сравнение цен на биржах, консультант и калькулятор позиции.","offers":[{"@type":"Offer","price":"990","priceCurrency":"RUB","name":"PRO"},{"@type":"Offer","price":"2490","priceCurrency":"RUB","name":"PREMIUM"}],"featureList":["Анализ скриншотов графиков","Торговые сигналы","Сравнение цен на 7 биржах","AI-консультант","Калькулятор позиции","PWA"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Нужен ли Telegram?","acceptedAnswer":{"@type":"Answer","text":"Нет. TradeSphere работает в браузере и не требует Telegram."}},{"@type":"Question","name":"Какие биржи поддерживаются?","acceptedAnswer":{"@type":"Answer","text":"Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Используются публичные API без ключей."}},{"@type":"Question","name":"Это инвестиционная рекомендация?","acceptedAnswer":{"@type":"Answer","text":"Нет. Это аналитический инструмент. AI может ошибаться, решение принимает пользователь."}},{"@type":"Question","name":"Сколько стоит подписка?","acceptedAnswer":{"@type":"Answer","text":"PRO — 990 ₽ в месяц, PREMIUM — 2 490 ₽ в месяц."}},{"@type":"Question","name":"Как получить ключ доступа?","acceptedAnswer":{"@type":"Answer","text":"После регистрации выберите тариф и оплатите подписку. Ключ выдаётся один раз и привязывается к аккаунту."}},{"@type":"Question","name":"Можно ли оплатить через СБП?","acceptedAnswer":{"@type":"Answer","text":"Да, если платёжная система с поддержкой СБП настроена: отдельная кнопка СБП или СБП внутри ЮKassa, Robokassa, CloudPayments или FreeKassa."}}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"TradeSphere","url":"/","logo":"/static/icons/icon-512.png"},{"@type":"WebSite","name":"TradeSphere","url":"/","inLanguage":"ru"},{"@type":"SoftwareApplication","name":"TradeSphere","applicationCategory":"FinanceApplication","operatingSystem":"Web","description":"AI-терминал трейдера: анализ скриншотов графиков, торговые сигналы, сравнение цен на биржах, консультант и калькулятор позиции.","offers":[{"@type":"Offer","price":"990","priceCurrency":"RUB","name":"PRO"},{"@type":"Offer","price":"2490","priceCurrency":"RUB","name":"PREMIUM"}],"featureList":["Анализ скриншотов графиков","Торговые сигналы","Сравнение цен на 7 биржах","AI-консультант","Калькулятор позиции","PWA"]},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Нужен ли Telegram?","acceptedAnswer":{"@type":"Answer","text":"Нет. TradeSphere работает в браузере и не требует Telegram."}},{"@type":"Question","name":"Какие биржи поддерживаются?","acceptedAnswer":{"@type":"Answer","text":"Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Используются публичные API без ключей."}},{"@type":"Question","name":"Это инвестиционная рекомендация?","acceptedAnswer":{"@type":"Answer","text":"Нет. Это аналитический инструмент. AI может ошибаться, решение принимает пользователь."}},{"@type":"Question","name":"Сколько стоит подписка?","acceptedAnswer":{"@type":"Answer","text":"PRO — 990 ₽ в месяц, PREMIUM — 2 490 ₽ в месяц."}},{"@type":"Question","name":"Как получить ключ доступа?","acceptedAnswer":{"@type":"Answer","text":"После регистрации выберите тариф и оплатите подписку. Ключ выдаётся один раз и привязывается к аккаунту."}},{"@type":"Question","name":"Можно ли оплатить через СБП?","acceptedAnswer":{"@type":"Answer","text":"Да, через СБП, карты и кошельки на ЮKassa, Robokassa, CloudPayments, Payeer, FreeKassa."}}]}]}</script>
 </head>
 <body>
 <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 <div class="bg-grid" aria-hidden="true"></div>
-<div class="bg-glow" aria-hidden="true"></div>
+<div class="bg-aurora" aria-hidden="true">
+  <div class="aurora-blob aurora-1"></div>
+  <div class="aurora-blob aurora-2"></div>
+  <div class="aurora-blob aurora-3"></div>
+</div>
 
 <header class="site-header" id="siteHeader">
   <div class="container header-inner">
@@ -60,7 +64,7 @@
     </nav>
 
     <div class="header-actions">
-      <a class="btn btn-ghost btn-sm" href="/download/windows" download>
+      <a class="btn btn-glass btn-sm" href="/download/windows" download>
         <span aria-hidden="true">⤓</span> Скачать
       </a>
       <a class="btn btn-primary btn-sm" href="/app">Открыть терминал</a>
@@ -78,13 +82,13 @@
         <div class="eyebrow"><span class="pulse-dot"></span> AI TRADING TERMINAL · WEB + PWA</div>
         <h1>Скриншот графика —<br><span class="neon">готовый план сделки</span> за секунды.</h1>
         <p class="hero-lead">
-          TradeSphere читает ваш график, сверяет его с реальными свечами биржи,
-          считает 20+ индикаторов и выдаёт решение: вход, стоп-лосс, тейк-профиты
-          и уверенность. Без Telegram, без установки торговых терминалов.
+          TradeSphere читает ваш график, сверяет с реальными свечами биржи,
+          считает 20+ индикаторов и выдаёт решение: вход, стоп-лосс,
+          тейк-профиты и уверенность. Без Telegram, без установки терминалов.
         </p>
         <div class="hero-cta">
           <a class="btn btn-primary btn-lg" href="/app">Открыть терминал <span aria-hidden="true">→</span></a>
-          <button class="btn btn-ghost btn-lg" type="button" data-install-app>
+          <button class="btn btn-glass btn-lg" type="button" data-install-app>
             <span aria-hidden="true">⤓</span> Установить приложение
           </button>
         </div>
@@ -92,7 +96,7 @@
           <span>✓ Без Telegram</span>
           <span>✓ Без ключей бирж</span>
           <span>✓ Работает в браузере</span>
-          <span>✓ Устанавливается как PWA</span>
+          <span>✓ PWA на любой устройство</span>
         </div>
         <div class="hero-facts" aria-label="Ключевые показатели">
           <div><b data-count="7">7</b><span>бирж</span></div>
@@ -206,108 +210,79 @@
         <article class="feature-card reveal">
           <div class="feature-icon">📈</div>
           <h3>Анализ скриншотов</h3>
-          <p>Загрузите график — AI прочитает тикер, таймфрейм, цену, индикаторы, объёмы и уровни. Вы получите разбор структуры рынка, сценарии и риски.</p>
+          <p>Загрузите график — AI прочитает тикер, таймфрейм, цену, индикаторы, объёмы и уровни.</p>
           <a href="/app?tab=chart" class="card-link">Попробовать анализ <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">⚡</div>
           <h3>Торговые сигналы</h3>
-          <p>Направление, цена входа, стоп-лосс, два тейк-профита, R/R и уверенность — на основе 20+ рассчитанных индикаторов и конфлюэнса.</p>
+          <p>Направление, цена входа, стоп-лосс, два тейк-профита, R/R и уверенность.</p>
           <a href="/app?tab=signals" class="card-link">Открыть сигналы <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">💱</div>
           <h3>Сравнение цен</h3>
-          <p>Цена одной монеты сразу на 7 биржах: спот и перпетуал. Разница, средняя, basis и отклонение от средней — всё в одном экране.</p>
+          <p>Цена одной монеты сразу на 7 биржах: спот и перпетуал. Basis и отклонение.</p>
           <a href="/app?tab=compare" class="card-link">Сравнить цены <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">💡</div>
           <h3>Прогноз активов</h3>
-          <p>AI анализирует рынок, новости и тренды, чтобы предложить активы с потенциалом на неделю, месяц и год — с объяснением логики.</p>
+          <p>AI анализирует рынок, новости и тренды — потенциал на неделю, месяц и год.</p>
           <a href="/app?tab=recommend" class="card-link">Получить прогноз <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">🎓</div>
           <h3>Консультант</h3>
-          <p>Задайте вопрос по теханализу, стратегиям или риск-менеджменту. Ответ опирается на встроенную энциклопедию трейдинга и вашу базу знаний.</p>
+          <p>Задайте вопрос по теханализу, стратегиям или риск-менеджменту.</p>
           <a href="/app?tab=consult" class="card-link">Спросить AI <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">🧮</div>
           <h3>Калькулятор позиции</h3>
-          <p>Рассчитайте размер позиции от депозита и риска, маржу, необходимое плечо, потенциальную прибыль и R/R ещё до входа в сделку.</p>
+          <p>Рассчитайте размер позиции от депозита и риска, маржу, плечо, прибыль и R/R.</p>
           <a href="/app?tab=calculator" class="card-link">Рассчитать <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">📚</div>
           <h3>Своя база знаний</h3>
-          <p>Добавляйте статьи по URL или PDF. TradeSphere нарезает материалы на фрагменты и подставляет релевантное в анализ и ответы консультанта.</p>
+          <p>Добавляйте статьи по URL или PDF. Материалы подставляются в анализ и ответы.</p>
           <a href="/app?tab=knowledge" class="card-link">Открыть знания <span>→</span></a>
         </article>
-
         <article class="feature-card reveal">
           <div class="feature-icon">🏦</div>
           <h3>Выбор бирж</h3>
-          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Публичные API без ключей: выбирайте, где сверять цены и свечи.</p>
+          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX. Публичные API без ключей.</p>
           <a href="/app?tab=settings" class="card-link">Настроить биржи <span>→</span></a>
         </article>
       </div>
     </div>
   </section>
 
-
   <section class="section section-alt" id="why">
     <div class="container">
       <div class="section-head reveal">
         <div class="kicker">ПОЧЕМУ TRADESPHERE</div>
         <h2>Не ещё один прогноз. Готовый план сделки.</h2>
-        <p>AI-терминал не пытается угадать рынок. Он разбирает ваш график, сверяет его с реальными данными и показывает, что делать дальше — с уровнями, риском и условиями отмены.</p>
+        <p>AI-терминал не пытается угадать рынок. Он разбирает ваш график, сверяет с реальными данными и показывает, что делать дальше.</p>
       </div>
 
       <div class="why-grid">
         <article class="why-card reveal">
           <div class="why-num">01</div>
           <h3>Видит то, что теряется на графике</h3>
-          <p>Тикер, таймфрейм, цена, свечи, объёмы, индикаторы и уровни. Vision-модель читает скриншот, а сервер сверяет его с реальными свечами выбранной биржи.</p>
+          <p>Тикер, таймфрейм, цена, свечи, объёмы, индикаторы и уровни. Vision-модель читает скриншот, сервер сверяет с реальными свечами биржи.</p>
         </article>
         <article class="why-card reveal">
           <div class="why-num">02</div>
           <h3>Считает, а не угадывает</h3>
-          <p>RSI, MACD, EMA, ADX, Bollinger, SuperTrend, Ichimoku, объём и конфлюэнс считаются локально. Вы видите, на чём построено решение, а не «магическую стрелку».</p>
+          <p>RSI, MACD, EMA, ADX, Bollinger, SuperTrend, Ichimoku, объём и конфлюэнс считаются локально. Вы видите, на чём построено решение.</p>
         </article>
         <article class="why-card reveal">
           <div class="why-num">03</div>
           <h3>Показывает риск до входа</h3>
-          <p>Вход, стоп-лосс, два тейк-профита, R/R и условие отмены. Вы заранее понимаете, сколько готовы потерять и где сделка перестаёт быть рабочей.</p>
+          <p>Вход, стоп-лосс, два тейк-профита, R/R и условие отмены. Вы заранее понимаете, сколько готовы потерять.</p>
         </article>
-      </div>
-
-      <div class="compare-wrap reveal">
-        <div class="compare-intro">
-          <div class="kicker">РАЗНИЦА В ПОДХОДЕ</div>
-          <h3>Взгляд на график vs система принятия решений</h3>
-        </div>
-        <div class="table-scroll">
-          <table class="compare-table">
-            <thead>
-              <tr><th>Что важно</th><th>Обычный взгляд</th><th>TradeSphere</th></tr>
-            </thead>
-            <tbody>
-              <tr><td>Данные</td><td>Картинка и ощущения</td><td class="good">Скриншот + реальные свечи + индикаторы</td></tr>
-              <tr><td>Уровни</td><td>«На глаз»</td><td class="good">Расчётные поддержки и сопротивления</td></tr>
-              <tr><td>Риск</td><td>После убытка</td><td class="good">Стоп и R/R до входа</td></tr>
-              <tr><td>Объяснение</td><td>«Наверное, вырастет»</td><td class="good">Сценарии, риски и условия отмены</td></tr>
-              <tr><td>Доступ</td><td>Только терминал на ПК</td><td class="good">Браузер + PWA на телефоне</td></tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </div>
   </section>
@@ -324,22 +299,22 @@
         <article class="step reveal">
           <div class="step-num">01</div>
           <h3>Загрузите график</h3>
-          <p>Скриншот из Binance, Bybit, TradingView, MT4/MT5 или бинарной платформы. Укажите актив и таймфрейм — или оставьте «Авто».</p>
+          <p>Скриншот из Binance, Bybit, TradingView, MT4/MT5 или бинарной платформы.</p>
         </article>
         <article class="step reveal">
           <div class="step-num">02</div>
           <h3>AI читает скриншот</h3>
-          <p>Vision-модель распознаёт цену, свечи, индикаторы и уровни. Параллельно подтягиваются реальные свечи с выбранной биржи.</p>
+          <p>Vision-модель распознаёт цену, свечи, индикаторы и уровни.</p>
         </article>
         <article class="step reveal">
           <div class="step-num">03</div>
           <h3>Расчёт и сверка</h3>
-          <p>Локально считаются 20+ индикаторов: RSI, MACD, EMA, ADX, Bollinger, SuperTrend, Ichimoku, объём, уровни и конфлюэнс.</p>
+          <p>Локально считаются 20+ индикаторов и конфлюэнс.</p>
         </article>
         <article class="step reveal">
           <div class="step-num">04</div>
           <h3>Готовый план</h3>
-          <p>Вы получаете решение BUY / SELL / WAIT, вход, стоп, тейк-профиты, R/R, уверенность, сценарии и список рисков.</p>
+          <p>Решение BUY / SELL / WAIT, вход, стоп, тейки, R/R, уверенность.</p>
         </article>
       </div>
 
@@ -358,61 +333,60 @@
       <div class="section-head reveal">
         <div class="kicker">РЫНКИ</div>
         <h2>Крипта, форекс, сырьё и акции</h2>
-        <p>Один инструмент для разных рынков. Выбирайте категорию и актив — данные и контекст подстроятся автоматически.</p>
+        <p>Один инструмент для разных рынков. Данные и контекст подстраиваются автоматически.</p>
       </div>
 
       <div class="market-grid">
         <article class="market-card reveal">
           <div class="market-top"><span class="market-ico">₿</span><span class="market-tag">CRYPTO</span></div>
           <h3>Криптовалюты</h3>
-          <p>BTC, ETH, SOL, XRP, DOGE и другие. Спот и перпетуалы Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX.</p>
+          <p>BTC, ETH, SOL, XRP, DOGE и другие. Спот и перпетуалы на 7 биржах.</p>
           <div class="chips"><span>1m–1d</span><span>спот</span><span>перпетуал</span></div>
         </article>
         <article class="market-card reveal">
           <div class="market-top"><span class="market-ico">💱</span><span class="market-tag">FOREX</span></div>
           <h3>Валюты</h3>
-          <p>Мажоры, кроссы и экзотические пары. Контекст MT4/MT5, сессии, спред и уровни Investing.com.</p>
+          <p>Мажоры, кроссы и экзотические пары. Контекст MT4/MT5, сессии, спред.</p>
           <div class="chips"><span>EUR/USD</span><span>GBP/JPY</span><span>XAU/USD</span></div>
         </article>
         <article class="market-card reveal">
           <div class="market-top"><span class="market-ico">🛢</span><span class="market-tag">COMMODITIES</span></div>
           <h3>Сырьё</h3>
-          <p>Золото, серебро, нефть, газ, медь и сельхозтовары. Свечи и индикаторы через рыночные данные.</p>
+          <p>Золото, серебро, нефть, газ, медь и сельхозтовары.</p>
           <div class="chips"><span>Золото</span><span>Нефть</span><span>Газ</span></div>
         </article>
         <article class="market-card reveal">
           <div class="market-top"><span class="market-ico">📊</span><span class="market-tag">STOCKS</span></div>
           <h3>Акции</h3>
-          <p>Apple, Tesla, NVIDIA, Microsoft и другие. Анализ тренда, импульса и объёма перед сделкой.</p>
+          <p>Apple, Tesla, NVIDIA, Microsoft и другие. Анализ тренда, импульса и объёма.</p>
           <div class="chips"><span>AAPL</span><span>TSLA</span><span>NVDA</span></div>
         </article>
       </div>
     </div>
   </section>
 
-
   <section class="section" id="audience">
     <div class="container">
       <div class="section-head reveal">
         <div class="kicker">КОМУ ПОДХОДИТ</div>
         <h2>Если вы уже смотрите на графики — это для вас</h2>
-        <p>TradeSphere не делает торговлю «безрисковой». Он убирает хаос: помогает увидеть структуру, проверить идею и подготовить сделку.</p>
+        <p>TradeSphere убирает хаос: помогает увидеть структуру, проверить идею и подготовить сделку.</p>
       </div>
       <div class="audience-grid">
         <article class="audience-card reveal">
           <span class="audience-ico">🧭</span>
           <h3>Новичку</h3>
-          <p>Не хватает структуры и уверенности? Получите разбор без сложных терминов: что происходит на графике, где риск и почему сценарий может отмениться.</p>
+          <p>Разбор без сложных терминов: что происходит на графике, где риск и почему сценарий может отмениться.</p>
         </article>
         <article class="audience-card reveal">
           <span class="audience-ico">⚡</span>
           <h3>Практикующему трейдеру</h3>
-          <p>Нужен быстрый второй взгляд перед входом? Загрузите скриншот и сверьте свою идею с индикаторами, уровнями и R/R за минуту.</p>
+          <p>Быстрый второй взгляд перед входом: сверьте свою идею с индикаторами и R/R за минуту.</p>
         </article>
         <article class="audience-card reveal">
           <span class="audience-ico">📱</span>
           <h3>Тем, кто торгует с телефона</h3>
-          <p>Не хочется открывать тяжёлый терминал? TradeSphere работает в браузере и устанавливается как приложение на домашний экран.</p>
+          <p>Работает в браузере и устанавливается как приложение на домашний экран.</p>
         </article>
       </div>
     </div>
@@ -426,7 +400,6 @@
         <p class="section-copy">
           TradeSphere не скрывает логику. В каждом ответе — чтение скриншота,
           расчётные индикаторы, структура рынка, сценарии и условия отмены.
-          Вы видите, на чём построено решение, и принимаете его сами.
         </p>
         <ul class="check-list">
           <li>Что именно AI прочитал на графике</li>
@@ -465,10 +438,7 @@
       <div class="section-head reveal">
         <div class="kicker">ПОДПИСКА</div>
         <h2>Доступ к терминалу по подписке</h2>
-        <p>
-          Сайт и описание — бесплатно. Для анализа графиков, сигналов и AI-инструментов
-          нужен активный ключ доступа. Оформите заявку или активируйте уже полученный ключ.
-        </p>
+        <p>Сайт и описание — бесплатно. Для анализа графиков, сигналов и AI-инструментов нужен активный ключ доступа.</p>
       </div>
 
       <div class="pricing-grid">
@@ -485,13 +455,11 @@
             <li>Консультант и калькулятор</li>
             <li>30 AI-запросов в день</li>
           </ul>
-          <a class="btn btn-ghost btn-lg" href="/app?tab=subscription&amp;plan=pro">
-            Выбрать PRO
-          </a>
+          <a class="btn btn-glass btn-lg" href="/app?tab=subscription&plan=pro">Выбрать PRO</a>
         </article>
 
         <article class="price-card price-card-featured reveal">
-          <div class="price-ribbon">ВЫГОДНЕЕ</div>
+          <div class="price-ribbon">ПОПУЛЯРНЫЙ</div>
           <div class="price-head">
             <span class="price-plan">PREMIUM</span>
             <div class="price-value">2 490 <small>₽ / мес</small></div>
@@ -504,9 +472,7 @@
             <li>100 AI-запросов в день</li>
             <li>Приоритетная очередь AI</li>
           </ul>
-          <a class="btn btn-primary btn-lg" href="/app?tab=subscription&amp;plan=premium">
-            Выбрать PREMIUM
-          </a>
+          <a class="btn btn-primary btn-lg" href="/app?tab=subscription&plan=premium">Выбрать PREMIUM</a>
         </article>
       </div>
 
@@ -516,22 +482,21 @@
           <span>Активируйте его — и терминал откроется сразу.</span>
         </div>
         <div class="pricing-actions">
-          <button class="btn btn-ghost" type="button" data-open-key>
-            Ввести ключ
-          </button>
-          <button class="btn btn-ghost" type="button" data-subscribe="pro">
-            Заявка
-          </button>
+          <button class="btn btn-glass" type="button" data-open-key>Ввести ключ</button>
+          <button class="btn btn-glass" type="button" data-subscribe="pro">Заявка</button>
         </div>
       </div>
       <p class="pricing-status" id="pricingStatus" aria-live="polite"></p>
       <div class="payments-note reveal">
-        <span>ОПЛАТА ОНЛАЙН</span>
+        <span>ОПЛАТА ОНЛАЙН (РОССИЯ)</span>
         ЮKassa · СБП · Robokassa · CloudPayments · Payeer · FreeKassa — карты, СБП и кошельки.
-        Оплата доступна после входа в терминал.
         <div class="payment-brands">
-          <span class="brand-yookassa">ЮKassa</span><span class="brand-sbp">СБП</span><span class="brand-robokassa">Robokassa</span><span class="brand-cloudpayments">CloudPayments</span>
-          <span class="brand-payeer">Payeer</span><span class="brand-freekassa">FreeKassa</span>
+          <span class="brand-yookassa">ЮKassa</span>
+          <span class="brand-sbp">СБП</span>
+          <span class="brand-robokassa">Robokassa</span>
+          <span class="brand-cloudpayments">CloudPayments</span>
+          <span class="brand-payeer">Payeer</span>
+          <span class="brand-freekassa">FreeKassa</span>
         </div>
       </div>
     </div>
@@ -545,25 +510,24 @@
           <h2>TradeSphere на вашем устройстве</h2>
           <p>
             Скачайте установщик для Windows: он создаст ярлык TradeSphere
-            на рабочем столе и в меню «Пуск». Приложение открывается
-            в отдельном окне Chrome или Edge. Для телефона доступна PWA-установка.
+            на рабочем столе и в меню «Пуск». Для телефона доступна PWA-установка.
           </p>
           <div class="install-actions">
             <a class="btn btn-primary btn-lg" href="/download/windows" download>
               <span aria-hidden="true">⤓</span> Скачать для Windows
             </a>
-            <button class="btn btn-ghost btn-lg" type="button" data-install-app>
+            <button class="btn btn-glass btn-lg" type="button" data-install-app>
               Установить PWA
             </button>
           </div>
-          <p class="install-note" id="installNote">Установщик создаёт ярлык на рабочем столе и в меню «Пуск». Ярлык привязан к текущему адресу сайта.</p>
+          <p class="install-note" id="installNote">Установщик создаёт ярлык на рабочем столе и в меню «Пуск».</p>
         </div>
         <div class="device-grid">
           <div class="device-card device-card-download">
             <span class="device-ico">⊞</span>
             <h3>Windows</h3>
             <p>ZIP с Setup.exe. Создаёт ярлык на рабочем столе и в меню «Пуск».</p>
-            <a class="btn btn-ghost btn-sm" href="/download/windows" download>Скачать установщик</a>
+            <a class="btn btn-glass btn-sm" href="/download/windows" download>Скачать установщик</a>
           </div>
           <div class="device-card">
             <span class="device-ico">🖥</span>
@@ -578,13 +542,12 @@
           <div class="device-card">
             <span class="device-ico">🍎</span>
             <h3>iPhone / iPad</h3>
-            <p>Safari → «Поделиться» → «На экран “Домой”». Приложение появится как обычное.</p>
+            <p>Safari → «Поделиться» → «На экран “Домой”».</p>
           </div>
         </div>
       </div>
     </div>
   </section>
-
 
   <section class="section section-alt" id="guide">
     <div class="container seo-grid">
@@ -594,13 +557,12 @@
         <p class="section-copy">
           TradeSphere — AI-терминал трейдера для анализа графиков онлайн. Загрузите скриншот
           из Binance, Bybit, TradingView, MT4/MT5 или бинарной платформы: система прочитает
-          тикер, таймфрейм, цену, свечи, объёмы и индикаторы, а затем сверяет данные с
-          реальными свечами выбранной биржи.
+          тикер, таймфрейм, цену, свечи, объёмы и индикаторы.
         </p>
         <p class="section-copy">
           Внутри — расчёт более 20 индикаторов, определение поддержек и сопротивлений,
-          конфлюэнс-скоринг и риск-менеджмент. На выходе вы получаете не абстрактный прогноз,
-          а план: направление, вход, стоп-лосс, тейк-профиты, R/R, сценарии и условия отмены.
+          конфлюэнс-скоринг и риск-менеджмент. На выходе — план: направление, вход,
+          стоп-лосс, тейк-профиты, R/R, сценарии и условия отмены.
         </p>
         <h3 class="seo-subtitle">Что можно сделать в TradeSphere</h3>
         <div class="seo-links">
@@ -632,35 +594,27 @@
       <div class="faq-list">
         <details class="faq-item reveal" open>
           <summary>Нужен ли Telegram?</summary>
-          <p>Нет. Telegram отключён: сайт открывается напрямую в браузере. Просмотр сайта бесплатный, терминал — по подписке.</p>
+          <p>Нет. Telegram отключён: сайт открывается напрямую в браузере.</p>
         </details>
         <details class="faq-item reveal">
           <summary>Нужно ли устанавливать программу?</summary>
-          <p>Терминал работает в браузере. Можно скачать Windows-ярлык (ZIP) или установить PWA-приложение на компьютер или телефон.</p>
+          <p>Терминал работает в браузере. Можно скачать Windows-ярлык (ZIP) или установить PWA-приложение.</p>
         </details>
         <details class="faq-item reveal">
           <summary>Какие биржи поддерживаются?</summary>
-          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Используются публичные API — ключи и аккаунты не нужны.</p>
+          <p>Binance, Bybit, OKX, Bitget, KuCoin, Gate.io и HTX. Публичные API — ключи не нужны.</p>
         </details>
         <details class="faq-item reveal">
           <summary>Это инвестиционная рекомендация?</summary>
-          <p>Нет. TradeSphere — аналитический инструмент. AI может ошибаться, данные могут запаздывать. Решение принимаете вы и несёте ответственность за результат.</p>
+          <p>Нет. TradeSphere — аналитический инструмент. AI может ошибаться. Решение принимаете вы.</p>
         </details>
         <details class="faq-item reveal">
-          <summary>Откуда берутся данные?</summary>
-          <p>Свечи и цены — с публичных API бирж, рыночный контекст — из открытых источников. Индикаторы считаются локально на сервере, а не «придумываются» моделью.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>Зачем нужна регистрация?</summary>
-          <p>Аккаунт хранит подписку и открывает терминал на любом устройстве. После регистрации активируйте ключ доступа в терминале — и все разделы будут доступны.</p>
+          <summary>Как оплатить в России?</summary>
+          <p>Через ЮKassa, СБП, Robokassa, CloudPayments, Payeer, FreeKassa — карты, СБП и кошельки.</p>
         </details>
         <details class="faq-item reveal">
           <summary>Сколько стоит?</summary>
-          <p>Просмотр сайта бесплатный. Терминал работает по подписке: PRO — 990 ₽/мес, PREMIUM — 2 490 ₽/мес. После оплаты вы получаете ключ доступа.</p>
-        </details>
-        <details class="faq-item reveal">
-          <summary>Как получить ключ доступа?</summary>
-          <p>Оставьте заявку в разделе «Тарифы» или напишите нам. После подтверждения оплаты вы получите ключ. Введите его на сайте или в терминале — доступ откроется сразу.</p>
+          <p>Просмотр сайта бесплатный. Терминал: PRO — 990 ₽/мес, PREMIUM — 2 490 ₽/мес.</p>
         </details>
       </div>
     </div>
@@ -675,7 +629,7 @@
       </div>
       <div class="final-actions">
         <a class="btn btn-primary btn-lg" href="/app">Открыть терминал <span aria-hidden="true">→</span></a>
-        <a class="btn btn-ghost btn-lg" href="/download/windows" download>Скачать для Windows</a>
+        <a class="btn btn-glass btn-lg" href="/download/windows" download>Скачать для Windows</a>
       </div>
     </div>
   </section>
@@ -710,7 +664,6 @@
       <a href="/auth">Вход и регистрация</a>
       <a href="#pricing">Тарифы</a>
       <a href="#faq">FAQ</a>
-      <a href="/api/health">Статус сервиса</a>
     </div>
   </div>
   <div class="container footer-bottom">
@@ -746,7 +699,7 @@
     </form>
     <div class="modal-result" id="keyResult" aria-live="polite"></div>
 
-    <p class="modal-note">Оплата подтверждается вручную. Ключ действует указанный срок и хранится в защищённой cookie.</p>
+    <p class="modal-note">Оплата подтверждается вручную. Ключ действует указанный срок.</p>
   </div>
 </div>
 
