@@ -57,6 +57,8 @@ from app.formatting import (
     line_highlight_tags,
 )
 from app.market.exchange import EXCHANGE_LABELS
+from app.help_content import get_help_text
+from app.i18n import get_language, localize_text, set_language
 from app.storage.database import init_db
 
 BG = "#020604"
@@ -147,9 +149,45 @@ class TradeSphereApp:
         self.nav_buttons: dict[str, tk.Label] = {}
         self.current_page = "chart"
 
+        self.lang = get_language()
+        init_db()
+        settings_store.init_settings_db()
+        core.init_core()
+        self._build_ui()
+        self._load_ai_state()
+        self._load_news_state()
+        self._load_exchanges_state()
+        self._refresh_knowledge()
+        self._refresh_header()
+        self._switch_page("chart")
+        self.root.after(500, self._check_connectivity)
+        self.root.after(900, self._warmup_ai)
+        self.root.after(30000, self._periodic_connectivity)
+
+    # ─── Локализация и пересборка интерфейса ────────────────
+    def _loc(self, text: str) -> str:
+        return localize_text(text)
+
+    def _warn(self, title: str, message: str) -> None:
+        self._warn(title, self._loc(message))
+
+    def _error(self, title: str, message: str) -> None:
+        self._error(title, self._loc(message))
+
+    def _info(self, title: str, message: str) -> None:
+        self._info(title, self._loc(message))
+
+    def _ask(self, title: str, message: str) -> bool:
+        return self._ask(title, self._loc(message))
+
+    def _build_ui(self) -> None:
+        self.root.title(
+            "TradeSphere — AI Trading Terminal" if self.lang == "en"
+            else "TradeSphere — AI-терминал трейдера"
+        )
         self._setup_style()
         self._build_header()
-        body = tk.Frame(root, bg=BG)
+        body = tk.Frame(self.root, bg=BG)
         body.pack(fill="both", expand=True)
         self._build_sidebar(body)
         self.content_area = tk.Frame(body, bg=BG)
@@ -164,19 +202,48 @@ class TradeSphereApp:
         self._build_calculator_page()
         self._build_settings_page()
         self._build_help_page()
+        self._translate_widget_tree(self.root)
 
-        init_db()
-        settings_store.init_settings_db()
-        core.init_core()
+    def _translate_widget_tree(self, widget) -> None:
+        if self.lang != "en":
+            return
+        try:
+            value = widget.cget("text")
+            if isinstance(value, str) and value:
+                translated = self._loc(value)
+                if translated != value:
+                    widget.configure(text=translated)
+        except tk.TclError:
+            pass
+        try:
+            for child in widget.winfo_children():
+                self._translate_widget_tree(child)
+        except tk.TclError:
+            pass
+
+    def _rebuild_ui(self) -> None:
+        for child in self.root.winfo_children():
+            child.destroy()
+        self.pages = {}
+        self.nav_buttons = {}
+        self.current_page = "chart"
+        self._logo_photo = None
+        self._build_ui()
         self._load_ai_state()
         self._load_news_state()
         self._load_exchanges_state()
         self._refresh_knowledge()
         self._refresh_header()
-        self._switch_page("chart")
-        self.root.after(500, self._check_connectivity)
-        self.root.after(900, self._warmup_ai)
-        self.root.after(30000, self._periodic_connectivity)
+        self._switch_page("settings")
+        self._check_connectivity()
+
+    def _on_language_change(self, _event=None) -> None:
+        lang = "en" if self.lang_var.get() == "English" else "ru"
+        if lang == self.lang:
+            return
+        set_language(lang)
+        self.lang = lang
+        self._rebuild_ui()
 
     # ─── Стили и виджеты в стиле оригинала ──────────────────
     def _setup_style(self) -> None:
@@ -229,8 +296,9 @@ class TradeSphereApp:
         return tk.Label(parent, text=text, bg=bg, fg=fg, font=font, anchor="w")
 
     def _field_label(self, parent, text: str):
+        display = self._loc(text) if self.lang == "en" else text
         return tk.Label(
-            parent, text=text.upper(), bg=PANEL, fg=DIM,
+            parent, text=display.upper(), bg=PANEL, fg=DIM,
             font=(FONT_LABEL, 8), anchor="w",
         )
 
@@ -383,6 +451,7 @@ class TradeSphereApp:
         return text
 
     def _set_text(self, widget: tk.Text, value: str) -> None:
+        value = self._loc(value)
         widget.configure(state="normal")
         widget.delete("1.0", "end")
         lines = value.split("\n")
@@ -405,7 +474,7 @@ class TradeSphereApp:
             if result_widget is not None:
                 self._set_text(result_widget, f"⚠ {exc}")
             else:
-                messagebox.showerror("TradeSphere", str(exc))
+                self._error("TradeSphere", str(exc))
 
         self.bridge.submit(coro, on_done, _error)
 
@@ -518,11 +587,11 @@ class TradeSphereApp:
         cfg = ai_providers.get_ai_config()
         if cfg["configured"]:
             self.header_ai_label.configure(
-                text=f"AI: {cfg['label']} · {cfg['model']}", fg=GREEN_DIM,
+                text=self._loc(f"AI: {cfg['label']} · {cfg['model']}"), fg=GREEN_DIM,
             )
         else:
             self.header_ai_label.configure(
-                text="AI не настроен — откройте «Настройки»", fg=YELLOW,
+                text=self._loc("AI не настроен — откройте «Настройки»"), fg=YELLOW,
             )
 
     async def _ping_internet(self) -> bool:
@@ -567,12 +636,12 @@ class TradeSphereApp:
 
         def _ok(_models) -> None:
             self.header_ai_label.configure(
-                text=f"AI: {cfg['label']} · {cfg['model']} · подключено", fg=GREEN,
+                text=self._loc(f"AI: {cfg['label']} · {cfg['model']} · подключено"), fg=GREEN,
             )
 
         def _fail(_exc: Exception) -> None:
             self.header_ai_label.configure(
-                text=f"AI: {cfg['label']} · ошибка подключения", fg=RED,
+                text=self._loc(f"AI: {cfg['label']} · ошибка подключения"), fg=RED,
             )
 
         self.bridge.submit(ai_providers.fetch_provider_models(cfg), _ok, _fail)
@@ -582,8 +651,8 @@ class TradeSphereApp:
         page = self._new_page("chart")
         body = self._panel(page, "> АНАЛИЗ ГРАФИКА")
 
-        self.exchange_labels = {v["label"]: k for k, v in core.EXCHANGE_PROFILES.items()}
-        self.analysis_exchange_var = tk.StringVar(value="Авто")
+        self.exchange_labels = {self._loc(v["label"]): k for k, v in core.EXCHANGE_PROFILES.items()}
+        self.analysis_exchange_var = tk.StringVar(value=self._loc("Авто"))
         self.analysis_tf_var = tk.StringVar(value="Авто")
         self.analysis_prefs_var = tk.StringVar()
         self.analysis_kb_var = tk.BooleanVar(value=True)
@@ -632,21 +701,24 @@ class TradeSphereApp:
 
     def _pick_image(self) -> None:
         path = filedialog.askopenfilename(
-            title="Выберите скриншот графика",
-            filetypes=[("Изображения", "*.png *.jpg *.jpeg *.webp *.bmp"), ("Все файлы", "*.*")],
+            title=self._loc("Выберите скриншот графика"),
+            filetypes=[
+                (self._loc("Изображения"), "*.png *.jpg *.jpeg *.webp *.bmp"),
+                (self._loc("Все файлы"), "*.*"),
+            ],
         )
         if not path:
             return
         self._image_path = path
         size_kb = Path(path).stat().st_size // 1024
         self.upload_label.configure(
-            text=f"🖼  {Path(path).name}  ·  {size_kb} КБ  ·  нажмите, чтобы заменить",
+            text=self._loc(f"🖼  {Path(path).name}  ·  {size_kb} КБ  ·  нажмите, чтобы заменить"),
             fg=GREEN,
         )
 
     def _run_analysis(self) -> None:
         if not self._image_path:
-            messagebox.showwarning("TradeSphere", "Выберите скриншот графика")
+            self._warn("TradeSphere", "Выберите скриншот графика")
             return
         if not self._require_ai():
             return
@@ -709,11 +781,11 @@ class TradeSphereApp:
             bg=PANEL, fg=DIM, font=(FONT_UI, 9),
         ).pack(anchor="w", pady=(0, 10))
 
-        self.category_labels = {v["label"]: k for k, v in core.ASSET_CATEGORIES.items()}
-        self.signal_category_var = tk.StringVar(value="Крипта")
+        self.category_labels = {self._loc(v["label"]): k for k, v in core.ASSET_CATEGORIES.items()}
+        self.signal_category_var = tk.StringVar(value=self._loc("Крипта"))
         self.signal_pair_var = tk.StringVar()
         self.signal_tf_var = tk.StringVar(value="5m")
-        self.signal_exchange_var = tk.StringVar(value="Авто")
+        self.signal_exchange_var = tk.StringVar(value=self._loc("Авто"))
 
         form = tk.Frame(body, bg=PANEL)
         form.pack(fill="x")
@@ -763,7 +835,7 @@ class TradeSphereApp:
         category = self.category_labels.get(self.signal_category_var.get(), "crypto")
         symbol = self.signal_pair_var.get().strip()
         if not symbol:
-            messagebox.showwarning("TradeSphere", "Выберите актив")
+            self._warn("TradeSphere", "Выберите актив")
             return
         exchange = self.exchange_labels.get(self.signal_exchange_var.get(), "auto")
         coro = core.get_signal(
@@ -844,7 +916,7 @@ class TradeSphereApp:
             return
         question = self.consult_input.get("1.0", "end").strip()
         if not question:
-            messagebox.showwarning("TradeSphere", "Введите вопрос")
+            self._warn("TradeSphere", "Введите вопрос")
             return
         self._run(
             core.get_consult(question),
@@ -899,37 +971,38 @@ class TradeSphereApp:
             title = item.get("title") or item.get("source") or "Без названия"
             date = str(item.get("added_at") or "")[:10]
             self.kb_listbox.insert(
-                "end", f"  {title} · {item.get('chunk_count', 1)} фр. · {date}",
+                "end",
+                self._loc(f"  {title} · {item.get('chunk_count', 1)} фр. · {date}"),
             )
-        self.kb_status.configure(text=f"Источников в базе: {len(self._knowledge_cache)}")
+        self.kb_status.configure(text=self._loc(f"Источников в базе: {len(self._knowledge_cache)}"))
 
     def _add_kb_url(self) -> None:
         url = self.kb_url_var.get().strip()
         if not url:
-            messagebox.showwarning("TradeSphere", "Введите URL")
+            self._warn("TradeSphere", "Введите URL")
             return
         title = self.kb_title_var.get().strip()
 
         async def _task():
             return await asyncio.to_thread(core.add_knowledge_url, url, title)
 
-        self.kb_status.configure(text="Загружаю статью...")
+        self.kb_status.configure(text=self._loc("Загружаю статью..."))
 
         def _ok(result):
             display, chunks = result
             self.kb_url_var.set("")
             self.kb_title_var.set("")
             self._refresh_knowledge()
-            self.kb_status.configure(text=f"Добавлено: {display} ({chunks} фрагментов)", fg=GREEN)
+            self.kb_status.configure(text=self._loc(f"Добавлено: {display} ({chunks} фрагментов)"), fg=GREEN)
 
         def _err(exc):
-            self.kb_status.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.kb_status.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
 
         self.bridge.submit(_task(), _ok, _err)
 
     def _add_kb_pdf(self) -> None:
         path = filedialog.askopenfilename(
-            title="Выберите PDF", filetypes=[("PDF", "*.pdf")],
+            title=self._loc("Выберите PDF"), filetypes=[("PDF", "*.pdf")],
         )
         if not path:
             return
@@ -940,21 +1013,21 @@ class TradeSphereApp:
         def _ok(result):
             name, chunks = result
             self._refresh_knowledge()
-            self.kb_status.configure(text=f"Добавлено: {name} ({chunks} фрагментов)", fg=GREEN)
+            self.kb_status.configure(text=self._loc(f"Добавлено: {name} ({chunks} фрагментов)"), fg=GREEN)
 
         def _err(exc):
-            self.kb_status.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.kb_status.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
 
-        self.kb_status.configure(text="Читаю PDF...", fg=DIM)
+        self.kb_status.configure(text=self._loc("Читаю PDF..."), fg=DIM)
         self.bridge.submit(_task(), _ok, _err)
 
     def _delete_kb_selected(self) -> None:
         selection = self.kb_listbox.curselection()
         if not selection:
-            messagebox.showwarning("TradeSphere", "Выберите источник в списке")
+            self._warn("TradeSphere", "Выберите источник в списке")
             return
         item = self._knowledge_cache[selection[0]]
-        if not messagebox.askyesno(
+        if not self._ask(
             "TradeSphere", f"Удалить «{item.get('title') or item.get('source')}»?",
         ):
             return
@@ -962,7 +1035,7 @@ class TradeSphereApp:
         self._refresh_knowledge()
 
     def _clear_kb(self) -> None:
-        if not messagebox.askyesno("TradeSphere", "Очистить всю базу знаний?"):
+        if not self._ask("TradeSphere", "Очистить всю базу знаний?"):
             return
         core.clear_knowledge()
         self._refresh_knowledge()
@@ -998,17 +1071,18 @@ class TradeSphereApp:
             self._entry(form, var, width=18).grid(
                 row=row + 1, column=col, sticky="ew", padx=(0, 12), pady=(4, 10),
             )
-        self.calc_side_var = tk.StringVar(value="LONG — покупка")
+        self.calc_side_var = tk.StringVar(value=self._loc("LONG — покупка"))
         self._field_label(form, "Направление").grid(row=4, column=0, sticky="w")
         self._combobox(
-            form, self.calc_side_var, ["LONG — покупка", "SHORT — продажа"], width=18,
+            form, self.calc_side_var,
+            [self._loc("LONG — покупка"), self._loc("SHORT — продажа")], width=18,
         ).grid(row=5, column=0, sticky="ew", padx=(0, 12), pady=(4, 0))
         controls = tk.Frame(body, bg=PANEL)
         controls.pack(fill="x", pady=(4, 0))
         self._button(controls, "РАССЧИТАТЬ", self._calculate, primary=True).pack(side="right")
 
         self.calc_result = tk.Label(
-            page, text="Введите данные и нажмите «Рассчитать».", justify="left", anchor="nw",
+            page, text=self._loc("Введите данные и нажмите «Рассчитать»."), justify="left", anchor="nw",
             bg=PANEL, fg=TEXT, font=(FONT_MONO, 10), padx=14, pady=14,
             highlightbackground=BORDER, highlightthickness=1,
         )
@@ -1023,20 +1097,20 @@ class TradeSphereApp:
             stop = float(self.calc_vars["Стоп-лосс"].get())
             take = float(self.calc_vars["Тейк-профит"].get())
         except ValueError:
-            self.calc_result.configure(text="Заполните все поля числами.", fg=RED)
+            self.calc_result.configure(text=self._loc("Заполните все поля числами."), fg=RED)
             return
         if min(deposit, risk_pct, leverage, entry, stop, take) <= 0:
-            self.calc_result.configure(text="Все значения должны быть положительными.", fg=RED)
+            self.calc_result.configure(text=self._loc("Все значения должны быть положительными."), fg=RED)
             return
         side = "long" if self.calc_side_var.get().startswith("LONG") else "short"
         if side == "long" and not (stop < entry < take):
             self.calc_result.configure(
-                text="Для LONG: стоп-лосс ниже входа, тейк-профит выше входа.", fg=RED,
+                text=self._loc("Для LONG: стоп-лосс ниже входа, тейк-профит выше входа."), fg=RED,
             )
             return
         if side == "short" and not (stop > entry > take):
             self.calc_result.configure(
-                text="Для SHORT: стоп-лосс выше входа, тейк-профит ниже входа.", fg=RED,
+                text=self._loc("Для SHORT: стоп-лосс выше входа, тейк-профит ниже входа."), fg=RED,
             )
             return
         risk_amount = deposit * risk_pct / 100
@@ -1050,7 +1124,7 @@ class TradeSphereApp:
         rr = reward_per_unit / risk_per_unit
         self.calc_result.configure(
             fg=TEXT,
-            text=(
+            text=self._loc(
                 f"РИСК НА СДЕЛКУ:  ${risk_amount:,.2f} ({risk_pct}%)\n"
                 f"РАЗМЕР ПОЗИЦИИ:  ${position:,.2f}\n"
                 f"КОЛИЧЕСТВО:  {units:,.6f} ед.\n"
@@ -1090,6 +1164,17 @@ class TradeSphereApp:
 
         canvas.bind("<Enter>", _enter)
         canvas.bind("<Leave>", _leave)
+
+        lang_body = self._panel(inner, "🌐 ЯЗЫК / LANGUAGE")
+        lang_row = tk.Frame(lang_body, bg=PANEL)
+        lang_row.pack(fill="x")
+        self._field_label(lang_row, "Язык интерфейса").pack(anchor="w")
+        self.lang_var = tk.StringVar(value="English" if self.lang == "en" else "Русский")
+        self.lang_cb = self._combobox(
+            lang_row, self.lang_var, ["Русский", "English"], width=20,
+        )
+        self.lang_cb.pack(anchor="w", pady=(4, 0))
+        self.lang_cb.bind("<<ComboboxSelected>>", self._on_language_change)
 
         ai_body = self._panel(inner, "⚙ НЕЙРОСЕТЬ (AI)")
         tk.Label(
@@ -1179,10 +1264,10 @@ class TradeSphereApp:
             bg=PANEL, fg=DIM, font=(FONT_UI, 9), wraplength=980, justify="left",
         ).pack(anchor="w", pady=(0, 12))
 
-        self.news_provider_by_label = {"Авто (любой с ключом)": ""}
+        self.news_provider_by_label = {self._loc("Авто (любой с ключом)"): ""}
         for provider in news_service.NEWS_PROVIDERS:
-            self.news_provider_by_label[provider["label"]] = provider["id"]
-        self.news_provider_var = tk.StringVar(value="Авто (любой с ключом)")
+            self.news_provider_by_label[self._loc(provider["label"])] = provider["id"]
+        self.news_provider_var = tk.StringVar(value=self._loc("Авто (любой с ключом)"))
         self.news_key_var = tk.StringVar()
 
         news_grid = tk.Frame(news_body, bg=PANEL)
@@ -1268,7 +1353,7 @@ class TradeSphereApp:
         clean = self._clean_clipboard_text(self._get_clipboard_text(), sanitize_key=True)
         if not clean:
             self.set_result_label.configure(
-                text="Буфер обмена пуст — скопируйте API-ключ и нажмите «ВСТАВИТЬ».",
+                text=self._loc("Буфер обмена пуст — скопируйте API-ключ и нажмите «ВСТАВИТЬ»."),
                 fg=YELLOW,
             )
             return
@@ -1277,7 +1362,7 @@ class TradeSphereApp:
         self.set_key_entry.focus_set()
         self.set_clear_key_var.set(False)
         self.set_result_label.configure(
-            text=f"Ключ вставлен из буфера ({len(clean)} символов). Нажмите «СОХРАНИТЬ НАСТРОЙКИ».",
+            text=self._loc(f"Ключ вставлен из буфера ({len(clean)} символов). Нажмите «СОХРАНИТЬ НАСТРОЙКИ»."),
             fg=GREEN,
         )
 
@@ -1285,12 +1370,13 @@ class TradeSphereApp:
         state = ai_providers.ai_settings_state()
         self._settings_state = state
         providers = state.get("providers") or []
-        self._provider_by_label = {p["label"]: p for p in providers}
-        labels = [p["label"] for p in providers]
+        self._provider_by_label = {self._loc(p["label"]): p for p in providers}
+        labels = [self._loc(p["label"]) for p in providers]
         self.set_provider_cb.configure(values=labels)
-        current_label = state.get("provider_label") or (
+        raw_label = state.get("provider_label") or (
             providers[0]["label"] if providers else ""
         )
+        current_label = self._loc(raw_label)
         self.set_provider_var.set(current_label)
         provider = self._provider_by_label.get(current_label) or {}
         models = [m["id"] for m in provider.get("models") or []]
@@ -1317,7 +1403,7 @@ class TradeSphereApp:
             text = "Ключ не требуется (локальный сервер)"
         if state.get("key_source") == "env":
             text += " · сейчас используется ключ из .env"
-        self.set_key_hint.configure(text=text)
+        self.set_key_hint.configure(text=self._loc(text))
 
     def _apply_models_to_ui(self, models: list[str], selected: str, vision: str) -> None:
         self.set_model_cb.configure(values=models)
@@ -1356,15 +1442,15 @@ class TradeSphereApp:
             state = ai_providers.update_ai_settings(self._collect_ai_payload())
         except ValueError as exc:
             if not silent:
-                self.set_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
-                messagebox.showerror("TradeSphere", str(exc))
+                self.set_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
+                self._error("TradeSphere", str(exc))
             return False
         self._settings_state = state
         self.set_key_var.set("")
         self._update_key_hint(state)
         self.set_result_label.configure(
-            text="Настройки сохранены." if state.get("configured")
-            else "Сохранено, но подключение не настроено (нет ключа или модели).",
+            text=self._loc("Настройки сохранены." if state.get("configured")
+            else "Сохранено, но подключение не настроено (нет ключа или модели)."),
             fg=GREEN if state.get("configured") else YELLOW,
         )
         self._refresh_header()
@@ -1373,38 +1459,38 @@ class TradeSphereApp:
     def _test_ai(self) -> None:
         if not self._save_ai_settings(silent=True):
             return
-        self.set_result_label.configure(text="Проверяю подключение...", fg=YELLOW)
+        self.set_result_label.configure(text=self._loc("Проверяю подключение..."), fg=YELLOW)
 
         def _ok(result: dict) -> None:
             self.set_result_label.configure(
-                text=result.get("message", "Подключение установлено."), fg=GREEN,
+                text=self._loc(result.get("message", "Подключение установлено.")), fg=GREEN,
             )
             self.header_ai_label.configure(
-                text=f"AI: {result.get('provider_label')} · {result.get('model')} · подключено",
+                text=self._loc(f"AI: {result.get('provider_label')} · {result.get('model')} · подключено"),
                 fg=GREEN,
             )
 
         def _err(exc: Exception) -> None:
-            self.set_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.set_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
 
         self.bridge.submit(ai_providers.test_connection(), _ok, _err)
 
     def _fetch_models(self) -> None:
         if not self._save_ai_settings(silent=True):
             return
-        self.set_result_label.configure(text="Загружаю список моделей...", fg=YELLOW)
+        self.set_result_label.configure(text=self._loc("Загружаю список моделей..."), fg=YELLOW)
 
         def _ok(models: list[str]) -> None:
             selected = self.set_model_var.get().strip()
             vision = self.set_vision_var.get().strip()
             self._apply_models_to_ui(models, selected, vision)
             self.set_result_label.configure(
-                text=f"Загружено моделей: {len(models)}. Выберите нужную и сохраните настройки.",
+                text=self._loc(f"Загружено моделей: {len(models)}. Выберите нужную и сохраните настройки."),
                 fg=GREEN,
             )
 
         def _err(exc: Exception) -> None:
-            self.set_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.set_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
 
         self.bridge.submit(ai_providers.fetch_provider_models(), _ok, _err)
 
@@ -1418,25 +1504,25 @@ class TradeSphereApp:
         try:
             settings_store.set_enabled_exchanges(selected)
         except ValueError as exc:
-            messagebox.showerror("TradeSphere", str(exc))
+            self._error("TradeSphere", str(exc))
             return
         self.set_result_label.configure(
-            text=f"Биржи сохранены. Активных: {len(selected)}.", fg=GREEN,
+            text=self._loc(f"Биржи сохранены. Активных: {len(selected)}."), fg=GREEN,
         )
 
     # ─── Новостные сервисы ──────────────────────────────────
     def _load_news_state(self) -> None:
         state = news_service.news_settings_state()
         self._news_state = state
-        labels = ["Авто (любой с ключом)"] + [
-            p["label"] for p in state["providers"]
+        labels = [self._loc("Авто (любой с ключом)")] + [
+            self._loc(p["label"]) for p in state["providers"]
         ]
         self.news_provider_cb.configure(values=labels)
         active_id = state.get("provider") or ""
-        active_label = "Авто (любой с ключом)"
+        active_label = self._loc("Авто (любой с ключом)")
         for provider in state["providers"]:
             if provider["id"] == active_id:
-                active_label = provider["label"]
+                active_label = self._loc(provider["label"])
                 break
         self.news_provider_var.set(active_label)
         self.news_key_var.set("")
@@ -1464,18 +1550,18 @@ class TradeSphereApp:
             names = ", ".join(p["label"] for p in configured) or "нет"
             self.news_key_entry.configure(state="disabled")
             self.news_desc_label.configure(
-                text=(
+                text=self._loc(
                     "Авто: используется выбранный сервис с ключом; при ошибке программа "
                     "автоматически пробует следующий доступный сервис."
                 ),
             )
             self.news_hint_label.configure(
-                text=f"Активных сервисов: {len(configured)} · {names}",
+                text=self._loc(f"Активных сервисов: {len(configured)} · {names}"),
             )
             return
         self.news_key_entry.configure(state="normal")
         self.news_desc_label.configure(
-            text=f"{provider['description']}\nГде взять: {provider['docs_url']}",
+            text=self._loc(f"{provider['description']}\nГде взять: {provider['docs_url']}"),
         )
         if provider.get("has_key"):
             source = " (из .env)" if provider.get("key_source") == "env" else ""
@@ -1488,19 +1574,19 @@ class TradeSphereApp:
                 f"Введите API-ключ ({provider.get('key_hint', 'API-ключ')}). "
                 f"Где получить: {provider['docs_url']}"
             )
-        self.news_hint_label.configure(text=hint)
+        self.news_hint_label.configure(text=self._loc(hint))
 
     def _paste_news_key(self) -> None:
         provider = self._current_news_provider()
         if provider is None:
             self.news_result_label.configure(
-                text="Сначала выберите новостной сервис в списке.", fg=YELLOW,
+                text=self._loc("Сначала выберите новостной сервис в списке."), fg=YELLOW,
             )
             return
         clean = self._clean_clipboard_text(self._get_clipboard_text(), sanitize_key=True)
         if not clean:
             self.news_result_label.configure(
-                text="Буфер обмена пуст — скопируйте API-ключ новостного сервиса.",
+                text=self._loc("Буфер обмена пуст — скопируйте API-ключ новостного сервиса."),
                 fg=YELLOW,
             )
             return
@@ -1509,7 +1595,7 @@ class TradeSphereApp:
         self.news_key_entry.icursor("end")
         self.news_key_entry.focus_set()
         self.news_result_label.configure(
-            text=(
+            text=self._loc(
                 f"Ключ для {provider.get('label')} вставлен "
                 f"({len(clean)} символов). Нажмите «СОХРАНИТЬ НОВОСТИ»."
             ),
@@ -1520,27 +1606,28 @@ class TradeSphereApp:
         provider = self._current_news_provider()
         if provider is None:
             self.news_result_label.configure(
-                text="Сначала выберите новостной сервис в списке.", fg=YELLOW,
+                text=self._loc("Сначала выберите новостной сервис в списке."), fg=YELLOW,
             )
             return
         selected_label = self.news_provider_var.get()
         try:
             news_service.update_news_settings({"clear": [provider["id"]]})
         except ValueError as exc:
-            self.news_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.news_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
             return
         self._load_news_state()
         self.news_provider_var.set(selected_label)
         self._on_news_provider_change()
         self.news_result_label.configure(
-            text=f"Ключ {provider.get('label')} удалён.", fg=YELLOW,
+            text=self._loc(f"Ключ {provider.get('label')} удалён."), fg=YELLOW,
         )
 
     def _open_news_site(self) -> None:
         provider = self._current_news_provider()
         if provider is None:
             self.news_result_label.configure(
-                text="Выберите сервис, чтобы открыть страницу получения ключа.", fg=YELLOW,
+                text=self._loc("Выберите сервис, чтобы открыть страницу получения ключа."),
+                fg=YELLOW,
             )
             return
         webbrowser.open(provider.get("docs_url", ""))
@@ -1556,12 +1643,12 @@ class TradeSphereApp:
             news_service.update_news_settings(payload)
         except ValueError as exc:
             if not silent:
-                self.news_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
+                self.news_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
             return False
         self._load_news_state()
         configured = news_service.get_news_config()["configured_count"]
         self.news_result_label.configure(
-            text=(
+            text=self._loc(
                 "Настройки новостей сохранены. "
                 f"Активных сервисов: {configured}."
             ),
@@ -1572,10 +1659,10 @@ class TradeSphereApp:
     def _test_news(self) -> None:
         if not self._save_news_settings(silent=True):
             return
-        self.news_result_label.configure(text="Проверяю новостной сервис...", fg=YELLOW)
+        self.news_result_label.configure(text=self._loc("Проверяю новостной сервис..."), fg=YELLOW)
 
         def _ok(result: str) -> None:
-            preview = result.replace("\n", " | ")
+            preview = self._loc(result).replace("\n", " | ")
             if len(preview) > 500:
                 preview = preview[:497] + "..."
             ok = result.startswith("[INTERNET CONTEXT")
@@ -1584,7 +1671,7 @@ class TradeSphereApp:
             )
 
         def _err(exc: Exception) -> None:
-            self.news_result_label.configure(text=f"Ошибка: {exc}", fg=RED)
+            self.news_result_label.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
 
         self.bridge.submit(
             news_service.search_news("bitcoin market", count=3), _ok, _err,
@@ -1689,173 +1776,7 @@ class TradeSphereApp:
             except Exception:
                 pass
 
-        text = r"""# T R A D E S P H E R E
-## Полное руководство пользователя · AI-терминал трейдера · Windows
-
-~~Оглавление (нажмите на пункт для перехода):~~
-
-[TOC]Быстрый старт за 5 шагов|sec_quick
-[TOC]1. Настройка нейросети (AI)|sec_ai
-[TOC]2. Новостные сервисы (12 API)|sec_news
-[TOC]3. Биржи и рыночные данные|sec_ex
-[TOC]4. Статус ONLINE/OFFLINE|sec_status
-[TOC]5. Анализ графика по скриншоту|sec_chart
-[TOC]6. Торговые сигналы|sec_signals
-[TOC]7. Сравнение цен на биржах|sec_compare
-[TOC]8. Прогноз активов|sec_forecast
-[TOC]9. Консультант|sec_consult
-[TOC]10. База знаний|sec_kb
-[TOC]11. Калькулятор позиции|sec_calc
-[TOC]12. Данные, безопасность, .env|sec_data
-[TOC]13. Частые проблемы и решения|sec_help
-[TOC]14. Советы и дисклеймер|sec_tips
-
-> [quick] БЫСТРЫЙ СТАРТ ЗА 5 ШАГОВ
-- **Шаг 1.** Откройте раздел __НАСТРОЙКИ__ в левом меню.
-- **Шаг 2.** В блоке __НЕЙРОСЕТЬ (AI)__ выберите провайдера (например, DeepSeek или OpenAI), нажмите __ВСТАВИТЬ__ рядом с полем API-ключа или вставьте ключ через __Ctrl+V__.
-- **Шаг 3.** Выберите модель (кнопка __ЗАГРУЗИТЬ МОДЕЛИ__ подтянет актуальный список) и нажмите __СОХРАНИТЬ НАСТРОЙКИ__, затем __ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ__.
-- **Шаг 4.** При необходимости добавьте ключ новостного сервиса в блоке __НОВОСТНЫЕ СЕРВИСЫ__ и нажмите __СОХРАНИТЬ НОВОСТИ__.
-- **Шаг 5.** В шапке должен гореть статус **ONLINE**, а рядом — строка **AI: Провайдер · Модель**. Теперь работают АНАЛИЗ, СИГНАЛЫ, ПРОГНОЗ и остальные разделы.
-~~Подсказка: разделы СРАВНЕНИЕ ЦЕН и КАЛЬКУЛЯТОР работают даже без AI-ключа.~~
-
-> [ai] 1. НЕЙРОСЕТЬ (AI) — ПОДКЛЮЧЕНИЕ И ВЫБОР
-- **Выбор провайдера.** В выпадающем списке __Нейросеть / провайдер__ доступны 25 нейросетей:
-  ~~Крипто/универсальные:~~ **DeepSeek**, **OpenAI (ChatGPT)**, **Anthropic (Claude)**, **Google Gemini**, **xAI (Grok)**.
-  ~~Агрегаторы и быстрые API:~~ **OpenRouter** (сотни моделей в одном ключе), **Groq**, **Mistral AI**, **Together AI**, **Perplexity**.
-  ~~Специализированные:~~ **Fireworks**, **DeepInfra**, **Cerebras**, **SambaNova**, **Nebius**, **Novita**, **Moonshot (Kimi)**, **Zhipu (GLM)**, **Alibaba Qwen (DashScope)**, **MiniMax**, **SiliconFlow**, **Hyperbolic**.
-  ~~Локально без оплаты:~~ **Ollama** (http://localhost:11434/v1), **LM Studio** (http://localhost:1234/v1).
-  ~~Свой сервер:~~ **Свой сервер (OpenAI-совместимый)** — укажите Base URL вида https://api.example.com/v1.
-- **Вставка API-ключа.** Три способа: кнопка __ВСТАВИТЬ__ (берёт текст из буфера), сочетание __Ctrl+V__ (на macOS __Cmd+V__) или правый клик по полю → __Вставить__. При вставке автоматически удаляются пробелы, переносы строк и кавычки — ключ сохраняется корректно.
-- **Безопасность ключа.** Ключ хранится локально в базе SQLite, в интерфейсе показывается только маска вида **sk-a****1234**. Повторно вводить его при запуске не нужно. Чтобы удалить ключ — отметьте __Удалить сохранённый ключ__ и нажмите __СОХРАНИТЬ НАСТРОЙКИ__.
-- **Модель.** Выберите из списка провайдера или впишите название вручную. Кнопка __ЗАГРУЗИТЬ МОДЕЛИ__ делает запрос к API провайдера и обновляет список. Для DeepSeek по умолчанию используется **deepseek-flash**.
-- **Vision-модель (скриншоты).** Отдельная модель для распознавания изображений в разделе АНАЛИЗ ГРАФИКА. Если поле пустое — используется основная модель. !!DeepSeek не читает картинки!! — для скриншотов выбирайте OpenAI, Claude, Gemini, OpenRouter, Groq, xAI или локальные Ollama (llava/gemma3) и указывайте их в Vision-модели.
-- **Base URL.** Обычно подставляется автоматически при выборе провайдера. Меняйте только для своего сервера или прокси.
-- **Кнопки.** __СОХРАНИТЬ НАСТРОЙКИ__ — записать провайдера, ключ, модель и Base URL. __ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ__ — сохранить и проверить доступ к API (запрос списка моделей). __ЗАГРУЗИТЬ МОДЕЛИ__ — сохранить и получить живой список моделей.
-~~Если ключ взят из .env (резервный вариант), под подсказкой появится пометка «сейчас используется ключ из .env». Сохранённый в настройках ключ всегда имеет приоритет.~~
-
-> [news] 2. НОВОСТНЫЕ СЕРВИСЫ — 12 API
-- **Как устроено.** Блок __НОВОСТНЫЕ СЕРВИСЫ__ работает так же, как выбор нейросети: в списке __Новостной сервис__ выберите сервис или режим **Авто (любой с ключом)**. Под списком появятся описание, бесплатный лимит и ссылка «Где взять», кнопка __ОТКРЫТЬ САЙТ__ откроет страницу регистрации.
-- **Ключ.** Вставьте ключ кнопкой __ВСТАВИТЬ__ или __Ctrl+V__, затем __СОХРАНИТЬ НОВОСТИ__. У каждого сервиса хранится свой ключ — переключение между сервисами не затирает остальные. __ОЧИСТИТЬ__ удаляет ключ только выбранного сервиса.
-- **Проверка.** __ПРОВЕРИТЬ НОВОСТИ__ сохраняет настройки и запрашивает свежие новости по теме «bitcoin market»; результат показывается под кнопками.
-- **Авто-режим.** Использует выбранный сервис (если задан) или первый доступный ключ; при ошибке автоматически пробует следующий сервис с ключом.
-- **Доступные сервисы и где взять ключ:**
-* **NewsAPI.org** — 100 запросов/день (локальный запуск) — ((newsapi.org/register|https://newsapi.org/register))
-* **GNews** — 100 запросов/день — ((gnews.io|https://gnews.io/))
-* **NewsData.io** — 200 кредитов/день — ((newsdata.io/register|https://newsdata.io/register))
-* **Marketaux** — 100 запросов/день, тональность — ((marketaux.com|https://www.marketaux.com/))
-* **Finnhub** — 60 запросов/минуту — ((finnhub.io/register|https://finnhub.io/register))
-* **Alpha Vantage** — 25 запросов/день, NEWS_SENTIMENT — ((alphavantage.co|https://www.alphavantage.co/support/#api-key))
-* **Polygon.io** — 5 запросов/минуту — ((polygon.io|https://polygon.io/dashboard/signup))
-* **Currents API** — 600 запросов/день — ((currentsapi.services|https://currentsapi.services/en/register))
-* **Mediastack** — 500 запросов/месяц — ((mediastack.com|https://mediastack.com/signup))
-* **CryptoPanic** — крипто-новости, бесплатный тариф — ((cryptopanic.com|https://cryptopanic.com/developers/api/))
-* **Financial Modeling Prep** — 250 запросов/день — ((financialmodelingprep.com|https://site.financialmodelingprep.com/developer/docs))
-* **Tiingo** — 1000 запросов/день — ((tiingo.com|https://www.tiingo.com/account/api/token))
-- **Где используются.** Новости добавляются в контекст раздела **ПРОГНОЗ** (и новостной контекст AI). Если ключ не задан — прогноз строится без новостей, остальные разделы работают.
-
-> [ex] 3. БИРЖИ И РЫНОЧНЫЕ ДАННЫЕ
-- В блоке __БИРЖИ__ отметьте активные биржи: **Binance**, **Bybit**, **OKX**, **Bitget**, **KuCoin**, **Gate.io**, **HTX** — и нажмите __СОХРАНИТЬ БИРЖИ__. Хотя бы одна биржа обязательна.
-- Приватные ключи бирж не нужны: используются публичные API (свечи, цены спот/перпетуал). Выбранные биржи влияют на сравнение цен и сигналы.
-- Для валют, сырья и акций данные берутся через yfinance; для форекса дополнительно пробует Investing.com.
-
-> [status] 4. СТАТУС ONLINE / OFFLINE И АВТОПОДКЛЮЧЕНИЕ
-- **Проверка интернета** выполняется при запуске и каждые 30 секунд (ping Binance). В шапке отображается **● ONLINE** (зелёный) или **● OFFLINE** (красный).
-- **AI: Провайдер · Модель** — активная нейросеть. При старте программа сама делает прогрев подключения к API провайдера; при успехе появляется пометка **подключено**.
-- !!Если в шапке «AI не настроен»!! — откройте НАСТРОЙКИ, вставьте ключ и сохраните. Без этого AI-разделы (Анализ, Сигналы, Прогноз, Консультант) не запустятся.
-
-> [chart] 5. АНАЛИЗ ГРАФИКА ПО СКРИНШОТУ
-- **Шаг 1. Скриншот.** Нажмите на область __НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ__, выберите файл **PNG / JPG / JPEG / WEBP / BMP** до 10 МБ. Имя файла и размер появятся в области выбора.
-- **Шаг 2. Биржа/платформа.** Выберите место, откуда скриншот:
-* ~~Криптобиржи~~ (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX, BitMEX) — учитываются funding, open interest, спот/перпетуал.
-* ~~MT4 / MT5~~ — учитываются спред Bid/Ask, торговые сессии, серверное время брокера, свопы; свечи H1/H4 важнее мелких ТФ.
-* ~~TradingView~~ — агрегированные данные, время UTC/локальное, объекты рисования.
-* ~~Бинарные опционы~~ (Deriv, Pocket Option, Quotex, Olymp Trade, Binomo) — экспайр 3–5 свечей, OTC-котировки, заполняется блок **binary_setup**.
-* ~~Авто / Другое~~ — платформа определяется по интерфейсу.
-- **Шаг 3. Таймфрейм.** S5, S10, S15, S30, M1, M5, M15, M30, H1, H4, D1 или **Авто** — подсказка для AI.
-- **Шаг 4. Пожелания.** Необязательно, но полезно: укажите тикер и стиль, например **BTC скальпинг**, **EURUSD H1**, **XAUUSD свинг**. Если в тексте найден актив (BTC, ETH, SOL, EURUSD, XAUUSD, AAPL и др.), программа автоматически подгружает реальные свечи, индикаторы и цены спот/перпетуал и сверяет их со скриншотом.
-- **Шаг 5. База знаний.** Галочка __Использовать базу знаний__ добавляет релевантные статьи и PDF из раздела ЗНАНИЯ.
-- **Шаг 6.** Нажмите __ЗАПУСТИТЬ АНАЛИЗ__. Изображение повышается по контрасту/резкости/яркости и отправляется в vision-модель.
-- **Что показывает результат:**
-* **Решение:** ПОКУПКА / ПРОДАЖА / ОЖИДАНИЕ, уверенность %, актив, таймфрейм.
-* **Торговый план:** цена входа, стоп-лосс, тейк-профиты, R/R, стратегия, условие отмены.
-* **Бинарные опционы:** экспайр, выплата %, OTC-флаг, примечание (для бинарных платформ).
-* **Цены на биржах:** спот и перпетуал, максимум/минимум/средняя, расхождение.
-* **Чтение скриншота:** платформа, тикер, цена, свечи, объём, поддержки/сопротивления, индикаторы, осцилляторы, паттерны.
-* **Детальный анализ:** структура рынка, тренд, моментум, объём, уровни, мульти-ТФ, контекст биржи, логика входа, риски.
-* **Сценарии:** бычий и медвежий; **рассчитанные индикаторы** (RSI, MACD, EMA, BB, ADX, ATR, Stochastic, Williams %R, MFI, CMF, VWAP, CCI, SuperTrend, Ichimoku, PSAR, уровни, дивергенции, конфлюэнс).
-* **Предупреждения** — ограничения анализа и риски.
-- **Цвета ответа:** **зелёный неон** — покупка, тейк-профит, прибыль, заголовки; !!красный!! — продажа, стоп-лосс, риски, ошибки; __жёлтый__ — предупреждения, R/R, уверенность, разница.
-- **Кэш:** повторный анализ того же скриншота с теми же параметрами в течение 10 минут возвращается мгновенно.
-~~Совет: используйте несжатый PNG, увеличивайте масштаб графика, указывайте тикер в пожеланиях — точность распознавания заметно выше.~~
-
-> [signals] 6. ТОРГОВЫЕ СИГНАЛЫ
-- **Параметры:** категория (**Крипта**, **Валюты**, **Сырьё**, **Акции**), актив (20 криптопар, 50+ валютных пар, металлы/энергия/сырьё, акции), таймфрейм (**1m…1d**), биржа/платформа.
-- **Данные:** для крипты — свечи с выбранной биржи (перпетуал), при недоступности параллельно с Binance, Bybit и OKX; для валют/сырья/акций — yfinance; для форекса дополнительно Investing.com.
-- **Индикаторы:** RSI, MACD, EMA, Bollinger, ADX, Stochastic, ATR, Williams %R, MFI, CMF, VWAP, CCI, SuperTrend, Ichimoku, PSAR, поддержки/сопротивления, паттерны, дивергенции, конфлюэнс.
-- **Результат:** сигнал ЕСТЬ / НЕТ, направление **ПОКУПКА/ПРОДАЖА**, уверенность, вход, стоп-лосс, тейк-профит 1 и 2, R/R, время сделки, конфлюэнс, ключевые уровни, цены на биржах, значения индикаторов, обоснование и условие отмены.
-- !!Если подтверждений меньше 3 — AI выдаёт «НЕ ТОРГОВАТЬ»!! — это защита от слабых входов.
-
-> [compare] 7. СРАВНЕНИЕ ЦЕН НА БИРЖАХ
-- Введите монету (BTC, ETH, SOL… или свой тикер) и нажмите __СРАВНИТЬ ЦЕНЫ__. Раздел работает без AI-ключа.
-- Опрашиваются 7 бирж по **СПОТ** и **ПЕРПЕТУАЛ** (USDT-контракты) параллельно.
-- Показывается: цена каждой биржи, максимальная и минимальная, средняя, разница в долларах и %, пометка выбранной биржи.
-- **Норма расхождения** крупных бирж — до 0.05%. Больше — узкая ликвидность, разные сети/токены или локальный арбитраж.
-
-> [forecast] 8. ПРОГНОЗ АКТИВОВ
-- Категория **crypto / stocks / nft** и запрос. Пустой запрос — подборка топ-активов; можно перечислить тикеры (**ETH, SOL, AVAX**) или задать вопрос (**3 монеты на год**).
-- **Источники:** CoinGecko (топ-20, тренды, обзор рынка, снапшоты монет), выбранный новостной сервис (если задан ключ), база знаний.
-- **Ответ:** список рекомендаций с ценой, целями на неделю/месяц/год (проценты и цены), уровнем риска, вероятностью, обоснованием; источники.
-
-> [consult] 9. КОНСУЛЬТАНТ
-- Введите вопрос по теханализу, стратегиям, риск-менеджменту, психологии или терминам и нажмите __СПРОСИТЬ__.
-- AI отвечает текстом с учётом базы знаний: разбор ситуаций, объяснение индикаторов, расчёт рисков, план действий.
-
-> [kb] 10. БАЗА ЗНАНИЙ
-- **URL статьи:** вставьте ссылку http/https, при желании название, нажмите __ДОБАВИТЬ URL__ — страница скачивается, текст извлекается и разбивается на фрагменты.
-- **PDF:** нажмите __ЗАГРУЗИТЬ PDF__, выберите файл до 20 МБ — текст извлекается и индексируется.
-- Список источников показывает число фрагментов и дату. __УДАЛИТЬ ВЫБРАННОЕ__ удаляет один источник, __ОЧИСТИТЬ ВСЁ__ — всю базу. Лимит — 200 фрагментов.
-- База используется в АНАЛИЗЕ ГРАФИКА (при включённой галочке), ПРОГНОЗЕ и КОНСУЛЬТАНТЕ.
-
-> [calc] 11. КАЛЬКУЛЯТОР ПОЗИЦИИ
-- Поля: **Депозит $**, **Риск на сделку %**, **Плечо**, **Цена входа**, **Стоп-лосс**, **Тейк-профит**, направление **LONG — покупка** / **SHORT — продажа**.
-- Проверка корректности: для LONG стоп ниже входа, тейк выше; для SHORT — наоборот.
-- Расчёт:
-* Риск в деньгах = **Депозит × Риск% ÷ 100**.
-* Размер позиции = **(Риск ÷ |Вход − Стоп|) × Вход**.
-* Количество единиц = **Риск ÷ |Вход − Стоп|**.
-* Маржа = **Размер позиции ÷ Плечо**; нужное плечо = **Позиция ÷ Депозит**.
-* Потенциальная прибыль = **Количество × |Тейк − Вход|**; R/R = **|Тейк − Вход| ÷ |Вход − Стоп|**.
-~~Пример: депозит $1000, риск 1% = $10; вход 65000, стоп 64000 → риск на единицу 1000 → 0.01 BTC, позиция $650, при плече 1x маржа $650.~~
-
-> [data] 12. ГДЕ ХРАНЯТСЯ ДАННЫЕ И БЕЗОПАСНОСТЬ
-- **База SQLite:** для установленного exe — **%APPDATA%\\TradeSphere\\tradesphere.db**; при запуске из исходников — `tradesphere.db` в корне проекта. Там настройки AI, ключи новостей, выбранные биржи, история запросов и база знаний.
-- **Логи:** `%APPDATA%\\TradeSphere\\logs\\tradesphere.log` (ротация до 3 файлов по 5 МБ).
-- **Файл .env** рядом с программой или в `%APPDATA%\\TradeSphere\\.env` может задавать резервные ключи: `DEEPSEEK_API_KEY`, `NEWSAPI_KEY`, `FINNHUB_API_KEY`, `GNEWS_API_KEY` и др. Сохранённые в приложении значения имеют приоритет.
-- **Приватность:** приватные ключи бирж не используются и не запрашиваются. API-ключ нейросети отправляется только выбранному вами AI-провайдеру, ключ новостей — только выбранному новостному сервису.
-- **Перенос/сброс:** скопируйте или удалите `tradesphere.db` (предварительно закройте программу), чтобы перенести или сбросить настройки и базу знаний.
-
-> [help] 13. ЧАСТЫЕ ПРОБЛЕМЫ И РЕШЕНИЯ
-x **«Нейросеть не настроена»** — откройте НАСТРОЙКИ, выберите провайдера, вставьте ключ, нажмите СОХРАНИТЬ НАСТРОЙКИ.
-x **401 / 403** — неверный или просроченный API-ключ, закончились средства/лимит, либо провайдер недоступен в вашем регионе. Проверьте ключ в личном кабинете провайдера.
-x **404** — неверная модель или Base URL. Нажмите ЗАГРУЗИТЬ МОДЕЛИ и выберите модель из списка; для своего сервера проверьте /v1 в адресе.
-x **429 / rate limit** — исчерпан лимит запросов. Подождите или выберите другого провайдера/модель.
-x **Таймаут / «недоступен после 3 попыток»** — нет интернета, провайдер временно недоступен или не запущен локальный сервер. Для Ollama проверьте http://localhost:11434/v1, для LM Studio — http://localhost:1234/v1.
-x **Новости не загружаются** — проверьте ключ новостного сервиса кнопкой ПРОВЕРИТЬ НОВОСТИ; у бесплатных тарифов есть дневные лимиты; в режиме «Авто» программа пробует следующий сервис.
-x **«Недостаточно данных для актива»** — биржа не отдала 30+ свечей: проверьте тикер (например BTC/USDT) и таймфрейм.
-x **«Нет котировок по символу»** — проверьте правильность тикера (BTC, ETH, SOL…).
-x **Скриншот читается плохо** — используйте несжатый PNG, увеличьте масштаб графика, выберите правильную биржу/платформу, укажите тикер в пожеланиях и выберите vision-модель.
-x **OFFLINE в шапке** — проверьте подключение к интернету; без сети рыночные данные и AI недоступны.
-x **Медленный ответ** — выберите более быструю модель (Groq, DeepSeek, Gemini Flash) или уменьшите размер скриншота.
-x **Ключ вставился с пробелами/кавычками** — нажмите ВСТАВИТЬ ещё раз: программа сама очищает пробелы, переносы и кавычки.
-
-> [tips] 14. ПОЛЕЗНЫЕ СОВЕТЫ И ДИСКЛЕЙМЕР
-- **Быстрая вставка:** ключи AI и новостей вставляются кнопкой __ВСТАВИТЬ__, через __Ctrl+V__ или правый клик → __Вставить__.
-- **Проверка после изменений:** после смены провайдера, модели или ключа всегда нажимайте __ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ__.
-- **Один ключ — один сервис:** можно сохранить ключи нескольких AI-провайдеров и новостных сервисов и переключаться между ними без повторного ввода.
-- **Качество сигнала:** указывайте биржу, таймфрейм и тикер — AI точнее сверяет скриншот с реальными свечами и ценами.
-- **Риск-менеджмент:** перед сделкой считайте объём в КАЛЬКУЛЯТОРЕ; используйте стоп-лосс и риск 1–2% на сделку.
-! **ВАЖНО:** TradeSphere — аналитический инструмент, а не инвестиционная рекомендация. Нейросеть может ошибаться, рыночные данные могут запаздывать. Торгуйте только на сумму, потерю которой готовы принять, и всегда используйте стоп-лосс.
-"""
+        text = get_help_text(self.lang)
         lines = text.split("\n")
         for idx, line in enumerate(lines):
             if line.startswith("# "):
@@ -1923,7 +1844,7 @@ x **Ключ вставился с пробелами/кавычками** — �
         cfg = ai_providers.get_ai_config()
         if cfg["configured"]:
             return True
-        if messagebox.askyesno(
+        if self._ask(
             "TradeSphere",
             "Нейросеть не настроена. Открыть раздел «НАСТРОЙКИ» сейчас?",
         ):

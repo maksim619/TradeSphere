@@ -19,6 +19,12 @@ def _default_data_dir() -> str:
     env_dir = os.getenv("DATA_DIR", "").strip()
     if env_dir:
         return env_dir
+    mobile_dir = (
+        os.getenv("ANDROID_PRIVATE", "").strip()
+        or os.getenv("ANDROID_APP_PATH", "").strip()
+    )
+    if mobile_dir:
+        return mobile_dir
     if getattr(sys, "frozen", False):
         base = os.getenv("APPDATA") or os.path.expanduser("~")
         return os.path.join(base, "TradeSphere")

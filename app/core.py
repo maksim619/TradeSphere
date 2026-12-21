@@ -43,6 +43,7 @@ from app.ai.http_client import get_session
 from app.storage.knowledge_manager import save_text_to_knowledge, list_knowledge, remove_knowledge, wipe_knowledge
 from app.storage.knowledge_retriever import retrieve_relevant_knowledge
 from app.storage.database import save_to_history, init_db
+from app.i18n import get_language
 
 logger = get_logger("tradesphere.core")
 
@@ -173,6 +174,12 @@ TF_OPTIONS = ["Авто", "S5", "S10", "S15", "S30", "M1", "M5", "M15", "M30", "
 
 def init_core() -> None:
     init_db()
+
+
+def _lang_hint() -> str:
+    if get_language() == "en":
+        return "\n\nIMPORTANT: Write all human-readable text values in the JSON/answer in English."
+    return ""
 
 
 async def _fetch_yfinance_candles(ticker: str, timeframe: str) -> list[dict]:
@@ -466,7 +473,7 @@ async def analyze_chart(raw: bytes, timeframe: str = "Авто", exchange: str =
         user_text += "\n\n" + knowledge_text
     user_text += "\n\nПроанализируй скриншот и дай рекомендацию в формате JSON. Заполни ВСЕ пункты detailed_analysis и screenshot_reading."
 
-    data = await call_ai_json(CHART_VISION_PROMPT, user_text, image_bytes=raw, max_tokens=3400)
+    data = await call_ai_json(CHART_VISION_PROMPT + _lang_hint(), user_text, image_bytes=raw, max_tokens=3400)
     data["exchange"] = exch["label"]
     data["exchange_type"] = exch["type"]
     if price_summary and price_summary.get("spot"):
@@ -584,7 +591,7 @@ async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m
         f"{EXCHANGE_TYPE_HINTS.get(exch['type'], EXCHANGE_TYPE_HINTS['auto'])}\n\n"
         + user_text
     )
-    data = await call_ai_json(SIGNAL_AGENT_PROMPT, user_text, max_tokens=1800)
+    data = await call_ai_json(SIGNAL_AGENT_PROMPT + _lang_hint(), user_text, max_tokens=1800)
     if "take_profit" in data and "take_profit_1" not in data:
         data["take_profit_1"] = data.pop("take_profit")
     data.pop("take_profit", None)
@@ -667,7 +674,7 @@ async def get_recommend(category: str = "crypto", query: str = "") -> dict:
     )
     if knowledge_text:
         user_text = knowledge_text + "\n\n" + user_text
-    data = await call_ai_json(RECOMMENDATION_PROMPT, user_text, max_tokens=2600)
+    data = await call_ai_json(RECOMMENDATION_PROMPT + _lang_hint(), user_text, max_tokens=2600)
     save_to_history("recommend", query_sanitized or category, json.dumps(data, ensure_ascii=False))
     RECOMMEND_CACHE.set(cache_key, data)
     return data
@@ -685,7 +692,7 @@ async def get_consult(question: str) -> dict:
     user_text = question_sanitized
     if knowledge_text:
         user_text = knowledge_text + "\n\n" + question_sanitized
-    data = await call_ai_json(CONSULTANT_PROMPT, user_text, max_tokens=2600)
+    data = await call_ai_json(CONSULTANT_PROMPT + _lang_hint(), user_text, max_tokens=2600)
     save_to_history("consult", question_sanitized[:100], json.dumps(data, ensure_ascii=False))
     CONSULT_CACHE.set(cache_key, data)
     return data

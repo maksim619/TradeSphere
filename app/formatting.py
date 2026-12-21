@@ -10,6 +10,9 @@ _HEADING_PREFIXES = (
     "ОБОСНОВАНИЕ", "ИНДИКАТОРЫ", "БИНАРНЫЕ ОПЦИОНЫ", "ИСТОЧНИКИ",
     "СРАВНЕНИЕ ЦЕН", "ЦЕНЫ НА БИРЖАХ", "ПРОГНОЗ", "СПОТ", "ПЕРПЕТУАЛ",
     "РИСКИ", "СИГНАЛ:", "РЕШЕНИЕ:",
+    "SCREENSHOT READING", "DETAILED ANALYSIS", "SCENARIOS", "CALCULATED INDICATORS",
+    "REASONING", "INDICATORS", "BINARY OPTIONS", "SOURCES", "PRICE COMPARISON",
+    "EXCHANGE PRICES", "FORECAST", "SPOT", "PERPETUAL", "RISKS", "SIGNAL:", "DECISION:",
 )
 
 
@@ -20,13 +23,14 @@ def line_highlight_tags(line: str) -> tuple[str, ...]:
         return ()
     low = s.lower()
 
-    if s.startswith("⚠") or s.startswith("ОШИБКА"):
-        return ("red",) if s.startswith("ОШИБКА") else ("yellow",)
+    if s.startswith("⚠") or s.startswith("ОШИБКА") or s.startswith("ERROR"):
+        return ("red",) if s.startswith(("ОШИБКА", "ERROR")) else ("yellow",)
 
-    if s.startswith(("РЕШЕНИЕ:", "СИГНАЛ:")):
-        if any(k in s for k in ("ПОКУПКА", "BUY")):
+    if s.startswith(("РЕШЕНИЕ:", "СИГНАЛ:", "DECISION:", "SIGNAL:")):
+        upper = s.upper()
+        if any(k in upper for k in ("ПОКУПКА", "BUY")):
             return ("neon",)
-        if any(k in s for k in ("ПРОДАЖА", "SELL")):
+        if any(k in upper for k in ("ПРОДАЖА", "SELL")):
             return ("red",)
         return ("yellow",)
 
@@ -39,20 +43,23 @@ def line_highlight_tags(line: str) -> tuple[str, ...]:
         return ("neon",)
 
     if any(k in low for k in (
-        "стоп-лосс", "stop_loss", "риски", "риск:", "отмена", "медвежий",
-        "bear_case", "sell", "продажа", "макс", "убыток", "[макс",
+        "стоп-лосс", "stop-loss", "stop loss", "stop_loss", "риски", "риск:", "risks", "risk:",
+        "отмена", "invalidation", "медвежий", "bear case", "bear_case", "sell", "продажа",
+        "макс", "max", "убыток", "loss",
     )):
         return ("red",)
 
     if any(k in low for k in (
-        "тейк-профит", "take_profit", "прибыль", "покупка", "buy",
-        "бычий", "bull_case", "мин", "[мин", "рост", "вход:",
+        "тейк-профит", "take-profit", "take profit", "take_profit", "прибыль", "profit",
+        "покупка", "buy", "бычий", "bull case", "bull_case", "мин", "min", "рост", "growth",
+        "вход:", "entry:",
     )):
         return ("neon",)
 
     if any(k in low for k in (
-        "уверенность", "r/r", "конфлюэнс", "разница", "норма", "риск",
-        "длительность", "экспайр", "выплата", "otc",
+        "уверенность", "confidence", "r/r", "конфлюэнс", "confluence", "разница", "spread",
+        "норма", "norm", "риск", "risk", "длительность", "duration", "экспайр", "expiry",
+        "выплата", "payout", "otc",
     )):
         return ("yellow",)
 
