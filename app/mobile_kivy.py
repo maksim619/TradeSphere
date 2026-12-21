@@ -61,6 +61,10 @@ load_dotenv()
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+if kivy_platform == "android":
+    from app.mobile_http import install_requests_shim
+    install_requests_shim()
+
 import aiohttp
 
 import app.ai.ai_providers as ai_providers
