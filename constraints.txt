@@ -1,0 +1,4 @@
+# Constraints for Android Buildozer build.
+# Newer charset-normalizer publishes Android cp314 wheels that p4a's
+# host pip step cannot install; 3.3.2 is a pure-python wheel.
+charset-normalizer==3.3.2

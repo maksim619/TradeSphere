@@ -48,6 +48,8 @@ jobs:
             buildozer-${{ runner.os }}-
 
       - name: Build debug APK
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/constraints.txt
         run: buildozer -v android debug
 
       - name: Upload APK
