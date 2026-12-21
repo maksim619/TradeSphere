@@ -47,6 +47,26 @@ jobs:
           restore-keys: |
             buildozer-${{ runner.os }}-
 
+      - name: Patch python-for-android for multi-arch build
+        run: |
+          rm -rf .buildozer/android/platform/python-for-android
+          mkdir -p .buildozer/android/platform
+          git clone -b master --depth 1 --single-branch \
+            https://github.com/kivy/python-for-android.git \
+            .buildozer/android/platform/python-for-android
+          python - <<'PY'
+          from pathlib import Path
+          p = Path(".buildozer/android/platform/python-for-android/pythonforandroid/build.py")
+          s = p.read_text()
+          old = "shprint(host_python, '-m', 'venv', 'venv')"
+          new = "shprint(host_python, '-m', 'venv', '--clear', 'venv')"
+          if old in s:
+              p.write_text(s.replace(old, new))
+              print("p4a patched: venv --clear")
+          else:
+              print("p4a patch target already changed/absent")
+          PY
+
       - name: Build debug APK
         env:
           PIP_CONSTRAINT: ${{ github.workspace }}/constraints.txt
