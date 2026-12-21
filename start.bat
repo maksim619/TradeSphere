@@ -1,15 +1,12 @@
 @echo off
 chcp 65001 >nul
-title TradeSphere
-echo ============================================
-echo   TradeSphere - AI Trading Terminal
-echo ============================================
-echo.
-echo   Сайт:     http://localhost:8000
-echo   Терминал: http://localhost:8000/app
-echo.
-echo   Остановка: Ctrl+C
-echo.
-
-"%~dp0.venv\Scripts\python.exe" "%~dp0web_app.py"
-pause
+cd /d "%~dp0"
+if exist "%~dp0dist\TradeSphere.exe" (
+  start "" "%~dp0dist\TradeSphere.exe"
+  exit /b 0
+)
+if exist "%~dp0.venv\Scripts\pythonw.exe" (
+  start "" "%~dp0.venv\Scripts\pythonw.exe" "%~dp0main.py"
+) else (
+  start "" pythonw "%~dp0main.py"
+)
