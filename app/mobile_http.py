@@ -1,18 +1,20 @@
 # ═══════════════════════════════════════════════════════════════
 # TradeSphere — HTTP-адаптер для Android.
-# На Android не собираем C-расширение aiohttp: предоставляем
-# совместимый мини-API поверх requests (выполняется в потоке).
+# Не собираем C-расширение aiohttp на Android: предоставляем
+# совместимый мини-API поверх стандартного urllib.
 # ═══════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
 import asyncio
 import json as json_lib
+import ssl
 import sys
 import types
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any
-
-import requests
 
 
 class ClientError(Exception):
@@ -30,8 +32,28 @@ class TCPConnector:
         self.kwargs = kwargs
 
 
+class _RawResponse:
+    def __init__(self, status: int, headers: dict, content: bytes, charset: str | None):
+        self.status_code = status
+        self.headers = headers
+        self._content = content
+        self._charset = charset
+
+    @property
+    def content(self) -> bytes:
+        return self._content
+
+    @property
+    def text(self) -> str:
+        encoding = self._charset or "utf-8"
+        try:
+            return self._content.decode(encoding, errors="replace")
+        except LookupError:
+            return self._content.decode("utf-8", errors="replace")
+
+
 class _Resp:
-    def __init__(self, response: requests.Response):
+    def __init__(self, response: _RawResponse):
         self._raw = response
         self.status = response.status_code
         self.headers = response.headers
@@ -52,29 +74,54 @@ class _RequestContext:
         self.url = url
         self.timeout = timeout
         self.kwargs = kwargs
-        self._resp: _Resp | None = None
 
     def _run(self) -> _Resp:
         kwargs = dict(self.kwargs)
+        url = self.url
+        params = kwargs.pop("params", None)
+        if params:
+            query = urllib.parse.urlencode(
+                {k: v for k, v in params.items() if v is not None}
+            )
+            url = url + ("&" if "?" in url else "?") + query
+
+        headers = dict(kwargs.pop("headers", None) or {})
+        body = kwargs.pop("data", None)
+        json_body = kwargs.pop("json", None)
+        if json_body is not None:
+            body = json_lib.dumps(json_body).encode("utf-8")
+            headers.setdefault("Content-Type", "application/json")
+        if isinstance(body, str):
+            body = body.encode("utf-8")
+        headers.setdefault("Accept-Encoding", "identity")
+
         timeout = self.timeout
         if isinstance(timeout, ClientTimeout):
             timeout = timeout.total
-        if isinstance(timeout, (int, float)):
-            kwargs["timeout"] = timeout
-        elif timeout is None:
-            kwargs.pop("timeout", None)
-        # aiohttp: json=... ; requests uses json=... too
-        if kwargs.get("data") is None:
-            kwargs.pop("data", None)
+        if not isinstance(timeout, (int, float)):
+            timeout = 30
+
+        request = urllib.request.Request(
+            url, data=body, headers=headers, method=self.method.upper(),
+        )
+        context = ssl.create_default_context()
         try:
-            response = requests.request(self.method, self.url, **kwargs)
-        except requests.RequestException as exc:
+            with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
+                content = resp.read()
+                status = resp.status
+                resp_headers = dict(resp.headers.items())
+                charset = resp.headers.get_content_charset()
+        except urllib.error.HTTPError as exc:
+            content = exc.read()
+            status = exc.code
+            resp_headers = dict(exc.headers.items()) if exc.headers else {}
+            charset = exc.headers.get_content_charset() if exc.headers else None
+        except Exception as exc:  # noqa: BLE001
             raise ClientError(str(exc)) from exc
-        return _Resp(response)
+        return _Resp(_RawResponse(status, resp_headers, content, charset))
 
     async def __aenter__(self) -> _Resp:
-        self._resp = await asyncio.to_thread(self._run)
-        return self._resp
+        return await asyncio.to_thread(self._run)
 
     async def __aexit__(self, *_exc) -> bool:
         return False
@@ -92,8 +139,6 @@ class ClientSession:
                 **kwargs: Any) -> _RequestContext:
         if timeout is None:
             timeout = self.timeout
-        if self.connector is not None and self.trust_env:
-            kwargs.setdefault("verify", True)
         return _RequestContext(method.upper(), url, timeout, kwargs)
 
     def get(self, url: str, **kwargs: Any) -> _RequestContext:
@@ -107,7 +152,7 @@ class ClientSession:
 
 
 def install_requests_shim() -> None:
-    """Подменяет модуль aiohttp совместимым адаптером на requests."""
+    """Подменяет модуль aiohttp совместимым адаптером на urllib."""
     if "aiohttp" in sys.modules:
         return
     module = types.ModuleType("aiohttp")

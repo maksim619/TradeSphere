@@ -1,23 +1,30 @@
 # TradeSphere — извлечение текста и заголовка из веб-страниц
-import requests
+import ssl
+import urllib.request
+
 from bs4 import BeautifulSoup
 
 MAX_LENGTH = 15000
 
 
 def fetch_text_from_url(url: str) -> tuple[str, str]:
-    """Извлекает заголовок и основной текст статьи по URL.
-    Возвращает (title, text).
-    Вызывать через asyncio.to_thread() в async-контексте."""
+    """Извлекает заголовок и основной текст статьи по URL."""
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        ),
         "Accept-Language": "en-US,en;q=0.9",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
-    resp = requests.get(url, headers=headers, timeout=15)
-    resp.raise_for_status()
+    request = urllib.request.Request(url, headers=headers)
+    context = ssl.create_default_context()
+    with urllib.request.urlopen(request, timeout=15, context=context) as resp:
+        charset = resp.headers.get_content_charset() or "utf-8"
+        raw = resp.read()
+    html = raw.decode(charset, errors="replace")
 
-    soup = BeautifulSoup(resp.text, "html.parser")
+    soup = BeautifulSoup(html, "html.parser")
 
     title = ""
     if soup.title and soup.title.string:
