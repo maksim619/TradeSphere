@@ -64,6 +64,7 @@ EN: dict[str, str] = {
     "PNG · JPG · WEBP · BMP  или  Ctrl+V для вставки из буфера":
         "PNG · JPG · WEBP · BMP  or  Ctrl+V to paste from clipboard",
     "ВСТАВИТЬ СКРИНШОТ": "PASTE SCREENSHOT",
+    "ВЫБРАТЬ ИЗ ГАЛЕРЕИ": "PICK FROM GALLERY",
     "Скриншот не выбран": "No screenshot selected",
     "Анализ уже выполняется. Дождитесь результата.":
         "Analysis is already running. Please wait for the result.",

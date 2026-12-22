@@ -11,7 +11,9 @@ import os
 import queue
 import re
 import sys
+import tempfile
 import threading
+import time
 import traceback
 import webbrowser
 from pathlib import Path
@@ -20,16 +22,18 @@ from kivy.config import Config
 
 Config.set("kivy", "exit_on_escape", "1")
 
+from kivy.animation import Animation
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.core.clipboard import Clipboard
 from kivy.core.window import Window
-from kivy.graphics import Color, Line, Rectangle
+from kivy.graphics import Color, Line, Rectangle, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.button import Button
 from kivy.uix.checkbox import CheckBox
 from kivy.uix.filechooser import FileChooserListView
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
@@ -177,10 +181,33 @@ class AsyncBridge:
         self.loop.call_soon_threadsafe(self.loop.stop)
 
 
+_KIVY_SYMBOLS = {
+    "📈": ">", "💱": ">", "⚡": ">", "💡": ">", "🎓": ">", "📚": ">",
+    "🧮": ">", "⚙": "", "❓": "?", "📰": "", "🏦": "", "🌐": "",
+    "📷": "", "🖼": "", "📄": "", "📕": "", "▶": ">", "●": "",
+    "⚠": "!", "■": ">", "▸": ">", "•": "*", "→": "->",
+    "━": "=", "═": "=", "─": "-", "┃": "|", "│": "|",
+    "›": ">", "«": "\"", "»": "\"",
+}
+
+
+def kivy_safe(text: str) -> str:
+    """Убирает символы, которых нет в шрифте Kivy (эмодзи, псевдографика)."""
+    text = str(text or "")
+    for old, new in _KIVY_SYMBOLS.items():
+        if old in text:
+            text = text.replace(old, new)
+    # Прочие эмодзи/пиктограммы вне базовой латиницы/кириллицы
+    return re.sub(
+        r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]",
+        "",
+        text,
+    )
+
+
 def escape_markup(text: str) -> str:
-    text = (text or "").replace("&", "&amp;").replace("[", "&bl;").replace("]", "&br;")
-    for old, new in (("═", "-"), ("─", "-"), ("⚠", "!"), ("•", "*"), ("→", "->"), ("■", "*"), ("▸", ">")):
-        text = text.replace(old, new)
+    text = kivy_safe(text)
+    text = text.replace("&", "&amp;").replace("[", "&bl;").replace("]", "&br;")
     return text
 
 
@@ -222,22 +249,23 @@ def _rich_kivy(text: str) -> str:
 
 def help_to_kivy_markup(text: str) -> str:
     lines_out = []
-    for line in text.split("\n"):
+    for raw_line in text.split("\n"):
+        line = kivy_safe(raw_line)
         if line.startswith("# "):
             lines_out.append(f"[size=22][color=#00ff66][b]{escape_markup(line[2:])}[/b][/color][/size]")
         elif line.startswith("## "):
             lines_out.append(f"[color=#4d6b56]{escape_markup(line[3:])}[/color]")
         elif line.startswith("[TOC]"):
             label = line[5:].split("|", 1)[0]
-            lines_out.append(f"  [color=#3dff88][u]› {escape_markup(label)}[/u][/color]")
+            lines_out.append(f"  [color=#3dff88][u]> {escape_markup(label)}[/u][/color]")
         elif line.startswith("> ["):
             rest = line[3:]
             heading = rest.split("] ", 1)[1] if "] " in rest else rest
-            lines_out.append(f"\n[color=#00ff66][b]━━━ {escape_markup(heading)} ━━━[/b][/color]")
+            lines_out.append(f"\n[color=#00ff66][b]=== {escape_markup(heading)} ===[/b][/color]")
         elif line.startswith("- "):
-            lines_out.append(f"  [color=#00ff66][b]›[/b][/color] {_rich_kivy(line[2:])}")
+            lines_out.append(f"  [color=#00ff66][b]>[/b][/color] {_rich_kivy(line[2:])}")
         elif line.startswith("* "):
-            lines_out.append(f"      [color=#00ff66]•[/color] {_rich_kivy(line[2:])}")
+            lines_out.append(f"      [color=#00ff66]*[/color] {_rich_kivy(line[2:])}")
         elif line.startswith("! "):
             lines_out.append(f"[color=#ffd166][b]{_rich_kivy(line[2:])}[/b][/color]")
         elif line.startswith("x "):
@@ -341,6 +369,49 @@ class DarkCheckBox(CheckBox):
         super().__init__(color=GREEN, **kwargs)
 
 
+class MenuIconButton(Button):
+    """Кнопка-гамбургер (три полоски) в левом верхнем углу."""
+
+    def __init__(self, **kwargs):
+        super().__init__(
+            background_normal="", background_down="", background_color=(0, 0, 0, 0),
+            size_hint=(None, None), size=(dp(42), dp(42)), **kwargs,
+        )
+        with self.canvas.after:
+            Color(*GREEN)
+            self._bars = [Rectangle() for _ in range(3)]
+        self.bind(pos=self._update, size=self._update)
+        self._update()
+
+    def _update(self, *_args):
+        w, h = self.size
+        line_w = dp(22)
+        line_h = dp(2.6)
+        gap = dp(6.2)
+        start_x = self.x + (w - line_w) / 2
+        total_h = line_h * 3 + gap * 2
+        start_y = self.y + (h - total_h) / 2
+        for i, bar in enumerate(self._bars):
+            bar.pos = (start_x, start_y + (2 - i) * (line_h + gap))
+            bar.size = (line_w, line_h)
+
+
+GALLERY_REQUEST_CODE = 0x5453
+
+
+def _get_android_activity():
+    try:
+        from android import mActivity
+        return mActivity
+    except Exception:
+        pass
+    try:
+        from org.kivy.android import PythonActivity
+        return PythonActivity.mActivity
+    except Exception:
+        return None
+
+
 class TradeSphereAndroidApp(App):
     title = "TradeSphere — AI Trading Terminal"
 
@@ -374,6 +445,12 @@ class TradeSphereAndroidApp(App):
                 pass
 
     def on_start(self):
+        if kivy_platform == "android":
+            try:
+                from android import activity as android_activity
+                android_activity.bind(on_activity_result=self._on_android_activity_result)
+            except Exception:
+                pass
         Clock.schedule_once(lambda _dt: _request_android_permissions(), 0.6)
         if getattr(self, "_startup_error", None):
             Clock.schedule_once(
@@ -411,14 +488,14 @@ class TradeSphereAndroidApp(App):
         self._image_path: str | None = None
         self._logo_texture = None
 
-        root = BoxLayout(orientation="vertical", spacing=0)
-        self.root = root
+        self.container = FloatLayout()
+        self.menu_open = False
         self._build_root()
         Clock.schedule_interval(lambda _dt: self.bridge.poll(), 0.05)
         Clock.schedule_once(lambda _dt: self._check_connectivity(), 0.5)
         Clock.schedule_once(lambda _dt: self._warmup_ai(), 1.2)
         Clock.schedule_interval(lambda _dt: self._check_connectivity(), 30)
-        return root
+        return self.container
 
     def on_stop(self):
         try:
@@ -430,20 +507,22 @@ class TradeSphereAndroidApp(App):
         return localize_text(text)
 
     def _build_root(self) -> None:
-        self.root.clear_widgets()
+        self.container.clear_widgets()
         self.pages: dict[str, ScrollView] = {}
-        self.nav_buttons: dict[str, Button] = {}
+        self.menu_items: dict[str, Button] = {}
         self.current_page = "chart"
+        self.menu_open = False
         self.exchange_labels = {
             self._loc(v["label"]): k for k, v in core.EXCHANGE_PROFILES.items()
         }
         self.category_labels = {
             self._loc(v["label"]): k for k, v in core.ASSET_CATEGORIES.items()
         }
+        self.root = BoxLayout(orientation="vertical", spacing=0, size_hint=(1, 1))
         self.root.add_widget(self._build_header())
-        self.root.add_widget(self._build_nav())
         self.page_container = BoxLayout(orientation="vertical")
         self.root.add_widget(self.page_container)
+        self.container.add_widget(self.root)
 
         self._build_chart_page()
         self._build_compare_page()
@@ -454,7 +533,8 @@ class TradeSphereAndroidApp(App):
         self._build_calculator_page()
         self._build_settings_page()
         self._build_help_page()
-        self._translate_widget_tree(self.root)
+        self._build_drawer()
+        self._translate_widget_tree(self.container)
         self._load_ai_state()
         self._load_news_state()
         self._load_exchanges_state()
@@ -464,11 +544,10 @@ class TradeSphereAndroidApp(App):
         self._rebuild_target = None
 
     def _translate_widget_tree(self, widget) -> None:
-        if self.lang != "en":
-            return
         if isinstance(widget, (Label, Button)) and not isinstance(widget, Spinner):
             if isinstance(widget.text, str) and widget.text:
-                widget.text = self._loc(widget.text)
+                text = self._loc(widget.text) if self.lang == "en" else widget.text
+                widget.text = kivy_safe(text)
         for child in list(widget.children):
             self._translate_widget_tree(child)
 
@@ -556,7 +635,12 @@ class TradeSphereAndroidApp(App):
             pos=lambda w, p: setattr(self._hdr_bg, "pos", p),
             size=lambda w, s: setattr(self._hdr_bg, "size", s),
         )
-        top = BoxLayout(orientation="horizontal", padding=[dp(12), dp(6)], spacing=dp(8))
+        top = BoxLayout(orientation="horizontal", padding=[dp(8), dp(6)], spacing=dp(8))
+        self.menu_button = MenuIconButton()
+        self.menu_button.bind(
+            on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
+        )
+        top.add_widget(self.menu_button)
         icon_path = asset_path("icon.png")
         if icon_path.exists():
             top.add_widget(Image(source=str(icon_path), size_hint=(None, None), size=(dp(40), dp(40))))
@@ -583,31 +667,117 @@ class TradeSphereAndroidApp(App):
         wrapper.add_widget(Separator())
         return wrapper
 
-    def _build_nav(self) -> BoxLayout:
-        scroll = ScrollView(
-            size_hint_y=None, height=dp(52), do_scroll_x=True, do_scroll_y=False,
-            bar_width=0,
+    def _build_drawer(self) -> None:
+        self.drawer_scrim = Button(
+            background_normal="", background_down="", background_color=(0, 0, 0, 1),
+            opacity=0, disabled=True, size_hint=(1, 1), pos_hint={"x": 0, "y": 0},
         )
-        row = BoxLayout(
-            orientation="horizontal", size_hint=(None, 1), spacing=dp(6),
-            padding=[dp(8), dp(6)],
+        self.drawer_scrim.bind(on_release=lambda *_: self._close_menu())
+        self.container.add_widget(self.drawer_scrim)
+
+        width = dp(286)
+        self.drawer = BoxLayout(
+            orientation="vertical", size_hint=(None, 1), width=width,
+            x=-width, y=0, spacing=0,
         )
-        row.bind(minimum_width=row.setter("width"))
+        with self.drawer.canvas.before:
+            Color(*PANEL)
+            self._drawer_bg = Rectangle(pos=self.drawer.pos, size=self.drawer.size)
+            Color(*BORDER)
+            self._drawer_line = Line(points=[0, 0, 0, 0], width=1.2)
+        self.drawer.bind(pos=self._drawer_redraw, size=self._drawer_redraw)
+
+        head = BoxLayout(
+            orientation="horizontal", size_hint_y=None, height=dp(82),
+            spacing=dp(10), padding=[dp(14), dp(12)],
+        )
+        icon_path = asset_path("icon.png")
+        if icon_path.exists():
+            head.add_widget(Image(
+                source=str(icon_path), size_hint=(None, None), size=(dp(48), dp(48)),
+            ))
+        title_box = BoxLayout(orientation="vertical", spacing=0)
+        title = Label(
+            text="TRADESPHERE", color=GREEN, bold=True, font_size=sp(17),
+            halign="left", valign="middle",
+        )
+        title.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
+        title_box.add_widget(title)
+        subtitle = Label(
+            text=self._loc("AI-ТЕРМИНАЛ"), color=DIM, font_size=sp(10),
+            halign="left", valign="middle",
+        )
+        subtitle.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
+        title_box.add_widget(subtitle)
+        head.add_widget(title_box)
+        close_btn = Button(
+            text="X", color=GREEN, background_normal="", background_down="",
+            background_color=(0, 0, 0, 0), bold=True, font_size=sp(14),
+            size_hint=(None, None), size=(dp(36), dp(36)),
+        )
+        close_btn.bind(on_release=lambda *_: self._close_menu())
+        head.add_widget(close_btn)
+        self.drawer.add_widget(head)
+        self.drawer.add_widget(Separator())
+
+        scroll = ScrollView(size_hint=(1, 1), bar_width=dp(3), bar_color=GREEN_DIM)
+        items = BoxLayout(
+            orientation="vertical", size_hint_y=None, spacing=dp(4),
+            padding=[dp(10), dp(10)],
+        )
+        items.bind(minimum_height=items.setter("height"))
         for key, label in self.NAV:
             display = self._loc(label) if self.lang == "en" else label
             btn = Button(
-                text=display, color=TEXT, background_normal="", background_down="",
-                background_color=PANEL, bold=True, font_size=sp(11),
-                size_hint=(None, 1), width=dp(112),
+                text=display, color=TEXT,
+                background_normal="", background_down="", background_color=(0, 0, 0, 0),
+                bold=False, font_size=sp(13), halign="left", valign="middle",
+                size_hint_y=None, height=dp(50),
             )
-            btn.bind(on_press=lambda _b, k=key: self._switch_page(k))
-            self.nav_buttons[key] = btn
-            row.add_widget(btn)
-        scroll.add_widget(row)
-        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(54))
-        wrapper.add_widget(scroll)
-        wrapper.add_widget(Separator())
-        return wrapper
+            btn.text_size = (width - dp(40), dp(50))
+            btn.padding = (dp(22), 0)
+            btn.bind(on_release=lambda _b, k=key: self._select_menu(k))
+            self.menu_items[key] = btn
+            items.add_widget(btn)
+        scroll.add_widget(items)
+        self.drawer.add_widget(scroll)
+        self.drawer.add_widget(Separator())
+        self.drawer.add_widget(Label(
+            text="v0.9.5 · ANDROID", color=DIM, font_size=sp(9),
+            size_hint_y=None, height=dp(34), halign="left", valign="middle",
+            text_size=(width - dp(28), dp(34)), padding=(dp(14), 0),
+        ))
+        self.container.add_widget(self.drawer)
+
+    def _drawer_redraw(self, *_args) -> None:
+        d = self.drawer
+        self._drawer_bg.pos = d.pos
+        self._drawer_bg.size = d.size
+        self._drawer_line.points = [d.x + d.width, d.y, d.x + d.width, d.y + d.height]
+
+    def _open_menu(self) -> None:
+        if getattr(self, "menu_open", False):
+            return
+        self.menu_open = True
+        self.drawer_scrim.disabled = False
+        Animation(opacity=0.55, duration=0.16).start(self.drawer_scrim)
+        Animation(x=0, duration=0.22, t="out_quad").start(self.drawer)
+
+    def _close_menu(self) -> None:
+        if not getattr(self, "menu_open", False):
+            return
+        self.menu_open = False
+        Animation(opacity=0.0, duration=0.14).start(self.drawer_scrim)
+        Animation(x=-self.drawer.width, duration=0.2, t="out_quad").start(self.drawer)
+        Clock.schedule_once(self._disable_drawer_scrim, 0.24)
+
+    def _disable_drawer_scrim(self, _dt) -> None:
+        if not getattr(self, "menu_open", False) and hasattr(self, "drawer_scrim"):
+            self.drawer_scrim.disabled = True
+
+    def _select_menu(self, key: str) -> None:
+        self._switch_page(key)
+        self._close_menu()
 
     def _switch_page(self, key: str) -> None:
         if key not in self.pages:
@@ -615,13 +785,15 @@ class TradeSphereAndroidApp(App):
         self.current_page = key
         self.page_container.clear_widgets()
         self.page_container.add_widget(self.pages[key])
-        for name, btn in self.nav_buttons.items():
+        for name, btn in self.menu_items.items():
             if name == key:
                 btn.background_color = GREEN_DARK
                 btn.color = GREEN
+                btn.bold = True
             else:
-                btn.background_color = PANEL
+                btn.background_color = (0, 0, 0, 0)
                 btn.color = TEXT
+                btn.bold = False
 
     def _refresh_header(self) -> None:
         cfg = ai_providers.get_ai_config()
@@ -644,7 +816,7 @@ class TradeSphereAndroidApp(App):
             return False
 
     def _apply_status(self, ok: bool) -> None:
-        self.status_label.text = "● ONLINE" if ok else "● OFFLINE"
+        self.status_label.text = "ONLINE" if ok else "OFFLINE"
         self.status_label.color = GREEN if ok else RED
 
     def _check_connectivity(self) -> None:
@@ -724,16 +896,18 @@ class TradeSphereAndroidApp(App):
         page = self._scroll_page("chart")
         panel = Panel("> АНАЛИЗ ГРАФИКА")
         page.add_widget(panel)
-        self.upload_label = self._wrap_label(
+        self.        upload_label = self._wrap_label(
             "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n(PNG, JPG, WEBP, BMP — до 30 МБ)", GREEN, 12, True,
         )
-        upload_btn = NeonButton(text="ВЫБРАТЬ СКРИНШОТ", primary=True)
+        btn_text = (
+            "ВЫБРАТЬ ИЗ ГАЛЕРЕИ" if kivy_platform == "android" else "ВЫБРАТЬ СКРИНШОТ"
+        )
+        upload_btn = NeonButton(text=btn_text, primary=True)
         upload_btn.bind(on_press=lambda *_: self._pick_image())
         panel.body.add_widget(upload_btn)
         panel.body.add_widget(self.upload_label)
         self.upload_preview = Image(
-            source="", size_hint_y=None, height=0, opacity=0,
-            allow_stretch=True, keep_ratio=True,
+            source="", size_hint_y=None, height=0, opacity=0, fit_mode="contain",
         )
         panel.body.add_widget(self.upload_preview)
         self.analysis_exchange_sp = DarkSpinner(text=self._loc("Авто"), values=list(self.exchange_labels.keys()))
@@ -755,7 +929,133 @@ class TradeSphereAndroidApp(App):
         result_panel.body.add_widget(self.analysis_result)
         page.add_widget(result_panel)
 
+    def _cache_dir(self) -> Path:
+        if kivy_platform == "android":
+            try:
+                activity = _get_android_activity()
+                if activity is not None:
+                    return Path(activity.getCacheDir().getAbsolutePath())
+            except Exception:
+                pass
+            private = os.getenv("ANDROID_PRIVATE", "").strip()
+            if private:
+                return Path(private) / "cache"
+        return Path(tempfile.gettempdir()) / "TradeSphere"
+
+    def _open_android_gallery(self) -> bool:
+        try:
+            from jnius import autoclass
+            activity = _get_android_activity()
+            if activity is None:
+                return False
+            Intent = autoclass("android.content.Intent")
+            Images = autoclass("android.provider.MediaStore$Images$Media")
+            intent = Intent("android.intent.action.PICK")
+            intent.setData(Images.EXTERNAL_CONTENT_URI)
+            intent.setType("image/*")
+            intent.addFlags(1)  # FLAG_GRANT_READ_URI_PERMISSION
+            activity.startActivityForResult(intent, GALLERY_REQUEST_CODE)
+            return True
+        except Exception as exc:
+            try:
+                print("Gallery picker error:", exc)
+            except Exception:
+                pass
+            return False
+
+    def _on_android_activity_result(self, request_code, result_code, intent) -> None:
+        if request_code != GALLERY_REQUEST_CODE:
+            return
+        if result_code != -1 or intent is None:
+            return
+        try:
+            uri = intent.getData()
+        except Exception:
+            uri = None
+        if uri is None:
+            return
+        path = self._resolve_gallery_uri(uri)
+        if path:
+            Clock.schedule_once(lambda _dt, p=path: self._set_image_path(p), 0)
+
+    def _resolve_gallery_uri(self, uri) -> str | None:
+        activity = _get_android_activity()
+        if activity is None:
+            return None
+        resolver = activity.getContentResolver()
+        # 1) Прямой путь файла из MediaStore (работает для галереи)
+        try:
+            cursor = resolver.query(uri, None, None, None, None)
+            if cursor is not None:
+                try:
+                    if cursor.moveToFirst():
+                        idx = cursor.getColumnIndex("_data")
+                        if idx >= 0:
+                            direct = cursor.getString(idx)
+                            if direct and os.path.isfile(direct):
+                                return direct
+                finally:
+                    cursor.close()
+        except Exception:
+            pass
+        # 2) Копирование content:// в кэш приложения
+        try:
+            from jnius import autoclass
+            cache_dir = self._cache_dir()
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            dest = cache_dir / f"gallery_{int(time.time() * 1000)}.img"
+            copied = False
+            try:
+                stream = resolver.openInputStream(uri)
+                if stream is not None:
+                    try:
+                        FileUtils = autoclass("android.os.FileUtils")
+                        FileOutputStream = autoclass("java.io.FileOutputStream")
+                        out_stream = FileOutputStream(str(dest))
+                        try:
+                            FileUtils.copy(stream, out_stream)
+                            copied = True
+                        finally:
+                            try:
+                                out_stream.close()
+                            except Exception:
+                                pass
+                    finally:
+                        try:
+                            stream.close()
+                        except Exception:
+                            pass
+            except Exception:
+                copied = False
+            if not copied or not dest.is_file() or dest.stat().st_size == 0:
+                try:
+                    stream2 = resolver.openInputStream(uri)
+                    if stream2 is not None:
+                        try:
+                            Files = autoclass("java.nio.file.Files")
+                            Paths = autoclass("java.nio.file.Paths")
+                            Files.copy(stream2, Paths.get(str(dest)))
+                            copied = True
+                        finally:
+                            try:
+                                stream2.close()
+                            except Exception:
+                                pass
+                except Exception:
+                    copied = False
+            if copied and dest.is_file() and dest.stat().st_size > 0:
+                return str(dest)
+        except Exception as exc:
+            try:
+                print("Gallery copy error:", exc)
+            except Exception:
+                pass
+        return None
+
     def _pick_image(self) -> None:
+        if kivy_platform == "android" and self._open_android_gallery():
+            return
+
         def _selected(path: str) -> None:
             if not self._set_image_path(path):
                 return
@@ -781,6 +1081,13 @@ class TradeSphereAndroidApp(App):
             with PILImage.open(file_path) as img:
                 img.load()
                 width, height = img.size
+                if file_path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                    cache_dir = self._cache_dir()
+                    cache_dir.mkdir(parents=True, exist_ok=True)
+                    normalized = cache_dir / f"shot_{int(time.time() * 1000)}.png"
+                    img.convert("RGB").save(normalized, format="PNG")
+                    file_path = normalized
+                    size_bytes = file_path.stat().st_size
         except Exception as exc:
             self._popup_message(
                 "TradeSphere",
@@ -1679,14 +1986,37 @@ class TradeSphereAndroidApp(App):
     def _build_help_page(self) -> None:
         page = self._scroll_page("help")
         panel = Panel("> ПОМОЩЬ · ПОЛНОЕ РУКОВОДСТВО")
-        markup = help_to_kivy_markup(get_help_text(self.lang))
-        lbl = Label(
-            text=markup, markup=True, color=TEXT, font_size=sp(12),
-            halign="left", valign="top", size_hint_y=None,
-        )
-        lbl.bind(width=lambda l, w: setattr(l, "text_size", (max(w - 8, 50), None)))
-        lbl.bind(texture_size=lambda l, ts: setattr(l, "height", max(ts[1] + 10, 40)))
-        panel.body.add_widget(lbl)
+        help_text = get_help_text(self.lang)
+        help_text = help_text.replace("Windows", "Android")
+        help_text = help_text.replace(
+            "Оглавление (нажмите на пункт для перехода):", "Оглавление:"
+        ).replace("Table of contents (click an item to jump):", "Contents:")
+        raw_lines = help_text.split("\n")
+        # Разбиваем большой текст на небольшие блоки: один огромный Label
+        # упирается в лимит размера текстуры OpenGL на Android и остаётся пустым.
+        blocks: list[list[str]] = []
+        current: list[str] = []
+        for line in raw_lines:
+            if line.startswith("> [") and current:
+                blocks.append(current)
+                current = []
+            current.append(line)
+            if len(current) >= 12:
+                blocks.append(current)
+                current = []
+        if current:
+            blocks.append(current)
+        for chunk in blocks:
+            markup = help_to_kivy_markup("\n".join(chunk))
+            if not markup.strip():
+                continue
+            lbl = Label(
+                text=markup, markup=True, color=TEXT, font_size=sp(12),
+                halign="left", valign="top", size_hint_y=None,
+            )
+            lbl.bind(width=lambda l, w: setattr(l, "text_size", (max(w - 8, 50), None)))
+            lbl.bind(texture_size=lambda l, ts: setattr(l, "height", max(ts[1] + 10, 26)))
+            panel.body.add_widget(lbl)
         page.add_widget(panel)
 
     def _require_ai(self) -> bool:
