@@ -5,6 +5,7 @@
 import datetime
 import os
 import sys
+import tempfile
 import threading
 from contextlib import contextmanager
 
@@ -34,8 +35,16 @@ def _default_data_dir() -> str:
 
 # Каталог данных: для установленного exe — %APPDATA%\TradeSphere.
 _DATA_DIR = _default_data_dir()
-os.makedirs(_DATA_DIR, exist_ok=True)
+try:
+    os.makedirs(_DATA_DIR, exist_ok=True)
+except OSError:
+    _DATA_DIR = os.path.join(tempfile.gettempdir(), "TradeSphere")
+    os.makedirs(_DATA_DIR, exist_ok=True)
 DB_PATH = os.path.join(_DATA_DIR, "tradesphere.db")
+_FTS_REQUESTED = os.getenv("TRADESPHERE_DISABLE_FTS", "").strip().lower() not in (
+    "1", "true", "yes", "on",
+)
+_FTS_AVAILABLE = False
 
 MAX_KNOWLEDGE_CHUNKS = 200
 
@@ -72,7 +81,8 @@ def _cursor():
 
 
 def init_db() -> None:
-    """Создаёт таблицы и FTS5 индекс, применяет миграции."""
+    """Создаёт таблицы и (если поддерживается) FTS5 индекс, применяет миграции."""
+    global _FTS_AVAILABLE
     conn = get_connection()
     with _conn_lock:
         conn.execute("""
@@ -94,15 +104,29 @@ def init_db() -> None:
                 added_at TEXT DEFAULT (datetime('now'))
             )
         """)
-        if not IS_POSTGRES:
-            conn.execute("""
-                CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
-                    content, tokenize='unicode61'
-                )
-            """)
         conn.commit()
+
+        # FTS5 есть не во всех сборках SQLite (например, на Android).
+        # Если модуль недоступен — работаем без него через подстрочный поиск.
+        _FTS_AVAILABLE = False
+        if not IS_POSTGRES and _FTS_REQUESTED:
+            try:
+                conn.execute("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+                        content, tokenize='unicode61'
+                    )
+                """)
+                conn.commit()
+                _FTS_AVAILABLE = True
+            except Exception:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                _FTS_AVAILABLE = False
+
         _migrate_add_title(conn)
-        if not IS_POSTGRES:
+        if not IS_POSTGRES and _FTS_AVAILABLE:
             _rebuild_fts(conn)
         _init_rate_limiter(conn)
 
@@ -122,7 +146,7 @@ def _migrate_add_title(conn) -> None:
 
 def _rebuild_fts(conn) -> None:
     """Перестраивает FTS-индекс из содержимого knowledge_base."""
-    if IS_POSTGRES:
+    if IS_POSTGRES or not _FTS_AVAILABLE:
         return
     try:
         conn.execute("DELETE FROM knowledge_fts")
@@ -187,15 +211,18 @@ def add_knowledge_chunks(source: str, chunks: list, title: str = "") -> None:
                 "INSERT INTO knowledge_base (source, title, chunk_index, content) VALUES (?, ?, ?, ?)",
                 (source, title or source, i, chunk),
             )
-        if not IS_POSTGRES:
-            cur.execute("DELETE FROM knowledge_fts")
-            rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
-            for r in rows:
-                if r["content"]:
-                    cur.execute(
-                        "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
-                        (r["id"], r["content"]),
-                    )
+        if not IS_POSTGRES and _FTS_AVAILABLE:
+            try:
+                cur.execute("DELETE FROM knowledge_fts")
+                rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
+                for r in rows:
+                    if r["content"]:
+                        cur.execute(
+                            "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
+                            (r["id"], r["content"]),
+                        )
+            except Exception:
+                pass
 
 
 def get_all_knowledge() -> list:
@@ -223,22 +250,28 @@ def delete_knowledge(chunk_id: int) -> None:
         row = cur.execute("SELECT source FROM knowledge_base WHERE id = ?", (chunk_id,)).fetchone()
         if row:
             cur.execute("DELETE FROM knowledge_base WHERE source = ?", (row["source"],))
-        if not IS_POSTGRES:
-            cur.execute("DELETE FROM knowledge_fts")
-            rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
-            for r in rows:
-                if r["content"]:
-                    cur.execute(
-                        "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
-                        (r["id"], r["content"]),
-                    )
+        if not IS_POSTGRES and _FTS_AVAILABLE:
+            try:
+                cur.execute("DELETE FROM knowledge_fts")
+                rows = cur.execute("SELECT id, content FROM knowledge_base").fetchall()
+                for r in rows:
+                    if r["content"]:
+                        cur.execute(
+                            "INSERT INTO knowledge_fts (rowid, content) VALUES (?, ?)",
+                            (r["id"], r["content"]),
+                        )
+            except Exception:
+                pass
 
 
 def clear_knowledge() -> None:
     with _cursor() as cur:
         cur.execute("DELETE FROM knowledge_base")
-        if not IS_POSTGRES:
-            cur.execute("DELETE FROM knowledge_fts")
+        if not IS_POSTGRES and _FTS_AVAILABLE:
+            try:
+                cur.execute("DELETE FROM knowledge_fts")
+            except Exception:
+                pass
 
 
 def count_knowledge() -> int:
@@ -267,22 +300,24 @@ def search_knowledge(query: str, top_n: int = 3) -> list:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    with _conn_lock:
-        try:
-            # Заменяем запрос на FTS5-синтаксис (OR по словам)
-            words = [w for w in query.split() if len(w) > 2]
-            if not words:
-                return []
-            fts_query = " OR ".join(f'"{w}"' for w in words)
-            rows = conn.execute(
-                """SELECT k.* FROM knowledge_fts
-                   JOIN knowledge_base k ON k.id = knowledge_fts.rowid
-                   WHERE knowledge_fts MATCH ?
-                   ORDER BY rank LIMIT ?""",
-                (fts_query, top_n),
-            ).fetchall()
-        except Exception:
-            rows = []
+    rows = []
+    if _FTS_AVAILABLE:
+        with _conn_lock:
+            try:
+                # Заменяем запрос на FTS5-синтаксис (OR по словам)
+                words = [w for w in query.split() if len(w) > 2]
+                if not words:
+                    return []
+                fts_query = " OR ".join(f'"{w}"' for w in words)
+                rows = conn.execute(
+                    """SELECT k.* FROM knowledge_fts
+                       JOIN knowledge_base k ON k.id = knowledge_fts.rowid
+                       WHERE knowledge_fts MATCH ?
+                       ORDER BY rank LIMIT ?""",
+                    (fts_query, top_n),
+                ).fetchall()
+            except Exception:
+                rows = []
     if rows:
         return [dict(r) for r in rows]
 
@@ -292,7 +327,7 @@ def search_knowledge(query: str, top_n: int = 3) -> list:
 
 def _fallback_search(query: str, top_n: int = 3) -> list:
     """Подстрочный поиск без FTS (страховка для не-ASCII запросов)."""
-    words = [w.lower() for w in query.split() if len(w) > 3]
+    words = [w.lower() for w in query.split() if len(w) >= 2]
     if not words:
         return []
 

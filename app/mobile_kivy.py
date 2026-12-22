@@ -356,8 +356,32 @@ class TradeSphereAndroidApp(App):
         ("help", "ПОМОЩЬ"),
     ]
 
+    def _write_startup_error(self, text: str) -> None:
+        try:
+            print("TRADESPHERE STARTUP ERROR:\n" + text)
+        except Exception:
+            pass
+        candidates = []
+        private = os.getenv("ANDROID_PRIVATE", "").strip()
+        if private:
+            candidates.append(Path(private) / "TradeSphere_error.txt")
+        candidates.append(Path("/storage/emulated/0/Download/TradeSphere_error.txt"))
+        for target in candidates:
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(text, encoding="utf-8")
+            except Exception:
+                pass
+
     def on_start(self):
         Clock.schedule_once(lambda _dt: _request_android_permissions(), 0.6)
+        if getattr(self, "_startup_error", None):
+            Clock.schedule_once(
+                lambda _dt: self._popup_message(
+                    "Ошибка базы данных", str(self._startup_error),
+                ),
+                0.8,
+            )
 
     def build(self):
         Window.clearcolor = BG
@@ -367,9 +391,15 @@ class TradeSphereAndroidApp(App):
                 Window.set_icon(str(icon))
         except Exception:
             pass
-        init_db()
-        settings_store.init_settings_db()
-        core.init_core()
+        self._startup_error = None
+        try:
+            init_db()
+            settings_store.init_settings_db()
+            core.init_core()
+        except Exception as exc:  # noqa: BLE001
+            import traceback as _tb
+            self._startup_error = f"{type(exc).__name__}: {exc}"
+            self._write_startup_error(_tb.format_exc())
 
         self.lang = get_language()
         self.bridge = AsyncBridge()
