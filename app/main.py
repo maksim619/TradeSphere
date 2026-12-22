@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import os
+import queue
 import re
 import sys
 import threading
+import traceback
 import webbrowser
 from pathlib import Path
 
@@ -86,6 +88,7 @@ class AsyncBridge:
 
     def __init__(self, root: tk.Misc):
         self.root = root
+        self._queue: queue.Queue = queue.Queue()
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -98,14 +101,27 @@ class AsyncBridge:
         future = asyncio.run_coroutine_threadsafe(coro, self.loop)
 
         def _callback(fut):
+            # Из фонового потока нельзя трогать Tk напрямую —
+            # результат кладём в потокобезопасную очередь.
             try:
                 result = fut.result()
             except Exception as exc:  # noqa: BLE001
-                self.root.after(0, lambda e=exc: on_error(e))
+                self._queue.put((on_error, exc))
             else:
-                self.root.after(0, lambda r=result: on_done(r))
+                self._queue.put((on_done, result))
 
         future.add_done_callback(_callback)
+
+    def poll(self) -> None:
+        while True:
+            try:
+                callback, value = self._queue.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                callback(value)
+            except Exception:
+                traceback.print_exc()
 
     def stop(self) -> None:
         try:
@@ -144,6 +160,8 @@ class TradeSphereApp:
         self._knowledge_cache: list[dict] = []
         self._image_path: str | None = None
         self._online_busy = False
+        self._analysis_busy = False
+        self._preview_photo = None
         self._logo_photo = None
         self.pages: dict[str, tk.Frame] = {}
         self.nav_buttons: dict[str, tk.Label] = {}
@@ -162,11 +180,16 @@ class TradeSphereApp:
         self._switch_page("chart")
         self.root.bind("<Control-v>", self._global_paste, add="+")
         self.root.bind("<Control-V>", self._global_paste, add="+")
+        self.root.after(50, self._poll_bridge)
         self.root.after(500, self._check_connectivity)
         self.root.after(900, self._warmup_ai)
         self.root.after(30000, self._periodic_connectivity)
 
     # ─── Локализация и пересборка интерфейса ────────────────
+    def _poll_bridge(self) -> None:
+        self.bridge.poll()
+        self.root.after(50, self._poll_bridge)
+
     def _loc(self, text: str) -> str:
         return localize_text(text)
 
@@ -670,11 +693,14 @@ class TradeSphereApp:
                 "📷  НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n"
                 "PNG · JPG · WEBP · BMP  или  Ctrl+V для вставки из буфера"
             ),
-            bg=PANEL_2, fg=TEXT, font=(FONT_UI, 10), padx=14, pady=16,
+            bg=PANEL_2, fg=TEXT, font=(FONT_UI, 10), padx=14, pady=12,
             cursor="hand2", justify="center",
         )
         self.upload_label.pack(fill="x")
-        for widget in (self.upload_zone, self.upload_label):
+        self.upload_preview = tk.Label(
+            self.upload_zone, bg=PANEL_2, cursor="hand2",
+        )
+        for widget in (self.upload_zone, self.upload_label, self.upload_preview):
             widget.bind("<Button-1>", lambda _e: self._pick_image())
 
         form = tk.Frame(body, bg=PANEL)
@@ -698,12 +724,19 @@ class TradeSphereApp:
         ttk.Checkbutton(
             controls, text="Использовать базу знаний", variable=self.analysis_kb_var,
         ).pack(side="left")
-        self._button(
+        self.analysis_run_btn = self._button(
             controls, "▶  ЗАПУСТИТЬ АНАЛИЗ", self._run_analysis, primary=True,
-        ).pack(side="right")
+        )
+        self.analysis_run_btn.pack(side="right")
         self._button(
             controls, "ВСТАВИТЬ СКРИНШОТ", self._paste_image,
         ).pack(side="right", padx=(0, 8))
+
+        self.analysis_status = tk.Label(
+            body, text=self._loc("Скриншот не выбран"), bg=PANEL, fg=DIM,
+            font=(FONT_UI, 9), anchor="w",
+        )
+        self.analysis_status.pack(fill="x", pady=(8, 0))
 
         result_body = self._panel(page, "> РЕЗУЛЬТАТ", expand=True)
         self.analysis_result = self._text_area(result_body)
@@ -737,7 +770,9 @@ class TradeSphereApp:
                 raise ValueError("файл больше 30 МБ")
             from PIL import Image
             with Image.open(file_path) as img:
-                img.verify()
+                img.load()
+                width, height = img.size
+                preview_src = img.convert("RGB")
         except Exception as exc:
             self._warn(
                 "TradeSphere",
@@ -749,7 +784,23 @@ class TradeSphereApp:
         size_kb = max(1, size_bytes // 1024)
         self.upload_label.configure(
             text=self._loc(
-                f"🖼  {file_path.name}  ·  {size_kb} КБ  ·  нажмите, чтобы заменить"
+                f"🖼  {file_path.name}  ·  {size_kb} КБ  ·  {width}×{height}"
+            ),
+            fg=GREEN,
+        )
+        try:
+            from PIL import ImageTk
+            preview_src.thumbnail((560, 300), Image.LANCZOS)
+            self._preview_photo = ImageTk.PhotoImage(preview_src)
+            self.upload_preview.configure(image=self._preview_photo)
+            self.upload_preview.image = self._preview_photo
+            if not self.upload_preview.winfo_manager():
+                self.upload_preview.pack(fill="x", pady=(0, 10))
+        except Exception:
+            pass
+        self.analysis_status.configure(
+            text=self._loc(
+                f"Скриншот принят: {file_path.name} ({width}×{height}) — готов к анализу"
             ),
             fg=GREEN,
         )
@@ -802,28 +853,69 @@ class TradeSphereApp:
         return self._paste_image(event)
 
     def _run_analysis(self) -> None:
+        if self._analysis_busy:
+            self._warn("TradeSphere", "Анализ уже выполняется. Дождитесь результата.")
+            return
         if not self._image_path:
             self._warn("TradeSphere", "Выберите скриншот графика")
-            return
-        if not self._require_ai():
+            self.analysis_status.configure(
+                text=self._loc("Скриншот не выбран"), fg=RED,
+            )
             return
         cfg = ai_providers.get_ai_config()
+        if not cfg["configured"]:
+            self._warn(
+                "TradeSphere",
+                "Нейросеть не настроена. Откройте НАСТРОЙКИ, выберите провайдера, "
+                "вставьте API-ключ и нажмите СОХРАНИТЬ НАСТРОЙКИ.",
+            )
+            self.analysis_status.configure(
+                text=self._loc("AI не настроен — откройте НАСТРОЙКИ"), fg=RED,
+            )
+            self._switch_page("settings")
+            return
         vision_model = (cfg.get("vision_model") or "").strip()
         if cfg.get("provider") == "deepseek" and (
             not vision_model or vision_model.startswith("deepseek")
         ):
-            if self._ask(
-                "TradeSphere",
-                "DeepSeek не читает изображения. Открыть НАСТРОЙКИ и выбрать "
-                "vision-совместимую нейросеть (OpenAI, Claude, Gemini, OpenRouter, Groq)?",
-            ):
+            msg = (
+                "DeepSeek не читает изображения. Для анализа скриншотов выберите "
+                "провайдера с vision-моделью: OpenAI, Claude, Gemini, OpenRouter, "
+                "Groq, xAI или Mistral. Открыть НАСТРОЙКИ сейчас?"
+            )
+            self.analysis_status.configure(
+                text=self._loc(
+                    "Анализ не запущен: DeepSeek не читает изображения — выберите "
+                    "vision-совместимую нейросеть в НАСТРОЙКАХ"
+                ),
+                fg=RED,
+            )
+            self._set_text(
+                self.analysis_result,
+                self._loc(
+                    "ОШИБКА: выбран DeepSeek — он не принимает изображения. "
+                    "Откройте НАСТРОЙКИ → НЕЙРОСЕТЬ (AI), выберите OpenAI / Claude / "
+                    "Gemini / OpenRouter / Groq / xAI / Mistral (Vision-модель "
+                    "подставится автоматически), сохраните и повторите анализ."
+                ),
+            )
+            if self._ask("TradeSphere", msg):
                 self._switch_page("settings")
             return
         try:
             raw = Path(self._image_path).read_bytes()
         except OSError as exc:
             self._warn("TradeSphere", f"Не удалось прочитать файл: {exc}")
+            self.analysis_status.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
             return
+        self._analysis_busy = True
+        self._set_text(
+            self.analysis_result,
+            self._loc("▸ AI анализирует график... обычно 10–60 секунд."),
+        )
+        self.analysis_status.configure(
+            text=self._loc("Отправляю скриншот в AI..."), fg=YELLOW,
+        )
         exchange = self.exchange_labels.get(self.analysis_exchange_var.get(), "auto")
         coro = core.analyze_chart(
             raw,
@@ -832,13 +924,23 @@ class TradeSphereApp:
             use_knowledge=self.analysis_kb_var.get(),
             preferences=self.analysis_prefs_var.get().strip(),
         )
-        self._run(
-            coro,
-            lambda data: self._set_text(self.analysis_result, format_analysis(data)),
-            lambda exc: self._set_text(self.analysis_result, f"⚠ {exc}"),
-            self.analysis_result,
-            "▸ AI анализирует график... обычно 10–60 секунд.",
-        )
+
+        def _done(data) -> None:
+            self._analysis_busy = False
+            self._set_text(self.analysis_result, format_analysis(data))
+            self.analysis_status.configure(
+                text=self._loc("Анализ завершён."), fg=GREEN,
+            )
+
+        def _error(exc: Exception) -> None:
+            self._analysis_busy = False
+            self._set_text(self.analysis_result, f"⚠ {exc}")
+            self.analysis_status.configure(
+                text=self._loc(f"Ошибка анализа: {exc}"), fg=RED,
+            )
+            self._error("Ошибка анализа", str(exc))
+
+        self.bridge.submit(coro, _done, _error)
 
     # ─── Сравнение цен ──────────────────────────────────────
     def _build_compare_page(self) -> None:

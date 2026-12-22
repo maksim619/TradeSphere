@@ -64,6 +64,21 @@ EN: dict[str, str] = {
     "PNG · JPG · WEBP · BMP  или  Ctrl+V для вставки из буфера":
         "PNG · JPG · WEBP · BMP  or  Ctrl+V to paste from clipboard",
     "ВСТАВИТЬ СКРИНШОТ": "PASTE SCREENSHOT",
+    "Скриншот не выбран": "No screenshot selected",
+    "Анализ уже выполняется. Дождитесь результата.":
+        "Analysis is already running. Please wait for the result.",
+    "Нейросеть не настроена. Откройте НАСТРОЙКИ, выберите провайдера, вставьте API-ключ и нажмите СОХРАНИТЬ НАСТРОЙКИ.":
+        "AI is not configured. Open SETTINGS, choose a provider, paste the API key and click SAVE SETTINGS.",
+    "AI не настроен — откройте НАСТРОЙКИ": "AI is not configured — open SETTINGS",
+    "Анализ не запущен: DeepSeek не читает изображения — выберите vision-совместимую нейросеть в НАСТРОЙКАХ":
+        "Analysis not started: DeepSeek cannot read images — choose a vision-capable AI in SETTINGS",
+    "DeepSeek не читает изображения. Для анализа скриншотов выберите провайдера с vision-моделью: OpenAI, Claude, Gemini, OpenRouter, Groq, xAI или Mistral. Открыть НАСТРОЙКИ сейчас?":
+        "DeepSeek cannot read images. For screenshot analysis choose a provider with a vision model: OpenAI, Claude, Gemini, OpenRouter, Groq, xAI or Mistral. Open SETTINGS now?",
+    "ОШИБКА: выбран DeepSeek — он не принимает изображения. Откройте НАСТРОЙКИ → НЕЙРОСЕТЬ (AI), выберите OpenAI / Claude / Gemini / OpenRouter / Groq / xAI / Mistral (Vision-модель подставится автоматически), сохраните и повторите анализ.":
+        "ERROR: DeepSeek is selected — it does not accept images. Open SETTINGS → NEURAL NETWORK (AI), choose OpenAI / Claude / Gemini / OpenRouter / Groq / xAI / Mistral (the Vision model is selected automatically), save and run analysis again.",
+    "Отправляю скриншот в AI...": "Sending screenshot to AI...",
+    "Анализ завершён.": "Analysis completed.",
+    "Ошибка анализа": "Analysis error",
     "PNG": "PNG",
     "JPEG": "JPEG",
     "Файл не найден.": "File not found.",
@@ -379,6 +394,9 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"^Не удалось принять изображение: (.+)$"), r"Could not accept image: \1"),
     (re.compile(r"^Не удалось вставить изображение: (.+)$"), r"Could not paste image: \1"),
     (re.compile(r"^Не удалось прочитать файл: (.+)$"), r"Could not read file: \1"),
+    (re.compile(r"^Скриншот принят: (.+) — готов к анализу$"),
+     r"Screenshot accepted: \1 — ready for analysis"),
+    (re.compile(r"^Ошибка анализа: (.+)$"), r"Analysis error: \1"),
     (re.compile(r"^⚠ (.+)$"), r"⚠ \1"),
     (re.compile(r"^Сохранённый ключ: (.*) — оставьте поле пустым, чтобы не менять$"),
      r"Saved key: \1 — leave blank to keep unchanged"),
