@@ -61,6 +61,20 @@ EN: dict[str, str] = {
     "Проверяю новостной сервис...": "Testing news service...",
     # Анализ графика
     "📷  НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ": "📷  CLICK TO SELECT A SCREENSHOT",
+    "PNG · JPG · WEBP · BMP  или  Ctrl+V для вставки из буфера":
+        "PNG · JPG · WEBP · BMP  or  Ctrl+V to paste from clipboard",
+    "ВСТАВИТЬ СКРИНШОТ": "PASTE SCREENSHOT",
+    "PNG": "PNG",
+    "JPEG": "JPEG",
+    "Файл не найден.": "File not found.",
+    "Не удалось принять изображение: ": "Could not accept image: ",
+    "Поддерживаются PNG, JPG, WEBP, BMP. Выберите скриншот или вставьте его из буфера (Ctrl+V).":
+        "Supported: PNG, JPG, WEBP, BMP. Select a screenshot or paste it from the clipboard (Ctrl+V).",
+    "Не удалось вставить изображение: ": "Could not paste image: ",
+    "В буфере обмена нет изображения. Сделайте скриншот (Win+Shift+S или PrtSc) и нажмите «ВСТАВИТЬ СКРИНШОТ» или Ctrl+V.":
+        "Clipboard has no image. Take a screenshot (Win+Shift+S or PrtSc) and click PASTE SCREENSHOT or press Ctrl+V.",
+    "DeepSeek не читает изображения. Открыть НАСТРОЙКИ и выбрать vision-совместимую нейросеть (OpenAI, Claude, Gemini, OpenRouter, Groq)?":
+        "DeepSeek cannot read images. Open SETTINGS and choose a vision-capable AI (OpenAI, Claude, Gemini, OpenRouter, Groq)?",
     "▸ AI анализирует график... обычно 10–60 секунд.": "▸ AI is analyzing the chart... usually 10–60 seconds.",
     "Биржа / платформа": "Exchange / platform",
     "Таймфрейм": "Timeframe",
@@ -362,6 +376,9 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"^Источников в базе: (\d+)$"), r"Sources in knowledge base: \1"),
     (re.compile(r"^Ошибка: (.+)$"), r"Error: \1"),
     (re.compile(r"^ОШИБКА: (.+)$"), r"ERROR: \1"),
+    (re.compile(r"^Не удалось принять изображение: (.+)$"), r"Could not accept image: \1"),
+    (re.compile(r"^Не удалось вставить изображение: (.+)$"), r"Could not paste image: \1"),
+    (re.compile(r"^Не удалось прочитать файл: (.+)$"), r"Could not read file: \1"),
     (re.compile(r"^⚠ (.+)$"), r"⚠ \1"),
     (re.compile(r"^Сохранённый ключ: (.*) — оставьте поле пустым, чтобы не менять$"),
      r"Saved key: \1 — leave blank to keep unchanged"),

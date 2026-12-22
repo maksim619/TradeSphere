@@ -39,7 +39,7 @@ HELP_RU = r"""# T R A D E S P H E R E
 - **Вставка API-ключа.** Три способа: кнопка __ВСТАВИТЬ__ (берёт текст из буфера), сочетание __Ctrl+V__ (на macOS __Cmd+V__) или правый клик по полю → __Вставить__. При вставке автоматически удаляются пробелы, переносы строк и кавычки — ключ сохраняется корректно.
 - **Безопасность ключа.** Ключ хранится локально в базе SQLite, в интерфейсе показывается только маска вида **sk-a****1234**. Повторно вводить его при запуске не нужно. Чтобы удалить ключ — отметьте __Удалить сохранённый ключ__ и нажмите __СОХРАНИТЬ НАСТРОЙКИ__.
 - **Модель.** Выберите из списка провайдера или впишите название вручную. Кнопка __ЗАГРУЗИТЬ МОДЕЛИ__ делает запрос к API провайдера и обновляет список. Для DeepSeek по умолчанию используется **deepseek-flash**.
-- **Vision-модель (скриншоты).** Отдельная модель для распознавания изображений в разделе АНАЛИЗ ГРАФИКА. Если поле пустое — используется основная модель. !!DeepSeek не читает картинки!! — для скриншотов выбирайте OpenAI, Claude, Gemini, OpenRouter, Groq, xAI или локальные Ollama (llava/gemma3) и указывайте их в Vision-модели.
+- **Vision-модель (скриншоты).** Отдельная модель для распознавания изображений в разделе АНАЛИЗ ГРАФИКА. Для провайдеров с vision-моделями она подставляется автоматически. Если поле пустое — используется основная модель. !!DeepSeek не читает картинки!! — для скриншотов выбирайте OpenAI, Claude, Gemini, OpenRouter, Groq, xAI, Mistral или локальные Ollama (llava/gemma3); при попытке анализа со скриншотом программа сама предложит перейти в настройки.
 - **Base URL.** Обычно подставляется автоматически при выборе провайдера. Меняйте только для своего сервера или прокси.
 - **Кнопки.** __СОХРАНИТЬ НАСТРОЙКИ__ — записать провайдера, ключ, модель и Base URL. __ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ__ — сохранить и проверить доступ к API (запрос списка моделей). __ЗАГРУЗИТЬ МОДЕЛИ__ — сохранить и получить живой список моделей.
 ~~Если ключ взят из .env (резервный вариант), под подсказкой появится пометка «сейчас используется ключ из .env». Сохранённый в настройках ключ всегда имеет приоритет.~~
@@ -75,7 +75,7 @@ HELP_RU = r"""# T R A D E S P H E R E
 - !!Если в шапке «AI не настроен»!! — откройте НАСТРОЙКИ, вставьте ключ и сохраните. Без этого AI-разделы (Анализ, Сигналы, Прогноз, Консультант) не запустятся.
 
 > [chart] 5. АНАЛИЗ ГРАФИКА ПО СКРИНШОТУ
-- **Шаг 1. Скриншот.** Нажмите на область __НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ__, выберите файл **PNG / JPG / JPEG / WEBP / BMP** до 10 МБ. Имя файла и размер появятся в области выбора.
+- **Шаг 1. Скриншот.** Нажмите на область __НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ__ и выберите файл **PNG / JPG / JPEG / WEBP / BMP** до 30 МБ, либо нажмите __ВСТАВИТЬ СКРИНШОТ__ / __Ctrl+V__ — изображение берётся прямо из буфера обмена (Windows Win+Shift+S или PrtSc). Файл проверяется на корректность, имя и размер появятся в области выбора.
 - **Шаг 2. Биржа/платформа.** Выберите место, откуда скриншот:
 * ~~Криптобиржи~~ (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX, BitMEX) — учитываются funding, open interest, спот/перпетуал.
 * ~~MT4 / MT5~~ — учитываются спред Bid/Ask, торговые сессии, серверное время брокера, свопы; свечи H1/H4 важнее мелких ТФ.
@@ -155,6 +155,8 @@ x **Новости не загружаются** — проверьте ключ
 x **«Недостаточно данных для актива»** — биржа не отдала 30+ свечей: проверьте тикер (например BTC/USDT) и таймфрейм.
 x **«Нет котировок по символу»** — проверьте правильность тикера (BTC, ETH, SOL…).
 x **Скриншот читается плохо** — используйте несжатый PNG, увеличьте масштаб графика, выберите правильную биржу/платформу, укажите тикер в пожеланиях и выберите vision-модель.
+x **«DeepSeek не читает изображения»** — смените провайдера на vision-совместимый (OpenAI, Claude, Gemini, OpenRouter, Groq) или укажите Vision-модель в настройках.
+x **Скриншот не вставляется из буфера** — сначала сделайте снимок (Win+Shift+S / PrtSc), затем нажмите ВСТАВИТЬ СКРИНШОТ; либо выберите файл кнопкой выбора.
 x **OFFLINE в шапке** — проверьте подключение к интернету; без сети рыночные данные и AI недоступны.
 x **Медленный ответ** — выберите более быструю модель (Groq, DeepSeek, Gemini Flash) или уменьшите размер скриншота.
 x **Ключ вставился с пробелами/кавычками** — нажмите ВСТАВИТЬ ещё раз: программа сама очищает пробелы, переносы и кавычки.
@@ -207,7 +209,7 @@ HELP_EN = r"""# T R A D E S P H E R E
 - **Pasting the API key.** Three ways: __PASTE__ button (from clipboard), __Ctrl+V__ (__Cmd+V__ on macOS), or right-click the field → __Paste__. Spaces, line breaks and quotes are removed automatically.
 - **Key security.** The key is stored locally in SQLite and shown only as a mask like **sk-a****1234**. To delete it, tick __Delete saved key__ and click __SAVE SETTINGS__.
 - **Model.** Pick from the provider list or type a name manually. __LOAD MODELS__ requests the live model list from the provider API. DeepSeek defaults to **deepseek-flash**.
-- **Vision model (screenshots).** Separate model for image recognition in CHART ANALYSIS. If empty, the main model is used. !!DeepSeek cannot read images!! — choose OpenAI, Claude, Gemini, OpenRouter, Groq, xAI or local Ollama (llava/gemma3) as the vision model.
+- **Vision model (screenshots).** Separate model for image recognition in CHART ANALYSIS. For vision-capable providers it is selected automatically. If empty, the main model is used. !!DeepSeek cannot read images!! — choose OpenAI, Claude, Gemini, OpenRouter, Groq, xAI, Mistral or local Ollama (llava/gemma3); when analyzing a screenshot the app offers to open settings.
 - **Base URL.** Filled automatically; change only for a custom server or proxy.
 - **Buttons.** __SAVE SETTINGS__ — store provider, key, model and Base URL. __TEST CONNECTION__ — save and verify API access (models request). __LOAD MODELS__ — save and load the current model list.
 ~~If the key comes from .env (fallback), a note says “currently using key from .env”. A key saved in settings always takes priority.~~
@@ -243,7 +245,7 @@ HELP_EN = r"""# T R A D E S P H E R E
 - !!If the header says “AI is not configured”!! — open SETTINGS, paste a key and save. AI sections will not start without it.
 
 > [chart] 5. CHART ANALYSIS FROM A SCREENSHOT
-- **Step 1. Screenshot.** Click __CLICK TO SELECT A SCREENSHOT__ and choose **PNG / JPG / JPEG / WEBP / BMP** up to 10 MB.
+- **Step 1. Screenshot.** Click __CLICK TO SELECT A SCREENSHOT__ and choose **PNG / JPG / JPEG / WEBP / BMP** up to 30 MB, or press __PASTE SCREENSHOT__ / __Ctrl+V__ to paste directly from the clipboard (Windows Win+Shift+S or PrtSc). The file is validated and its name/size is shown.
 - **Step 2. Exchange/platform.** Choose where the screenshot came from:
 * ~~Crypto exchanges~~ (Binance, Bybit, OKX, Bitget, KuCoin, Gate.io, HTX, BitMEX) — funding, open interest, spot/perpetual are taken into account.
 * ~~MT4 / MT5~~ — Bid/Ask spread, trading sessions, broker server time, swaps; H1/H4 matter more than low timeframes.
@@ -323,6 +325,8 @@ x **News do not load** — check the news key with TEST NEWS; free tiers have da
 x **“Not enough data for asset”** — exchange returned fewer than 30 candles: check ticker (e.g. BTC/USDT) and timeframe.
 x **“No quotes for symbol”** — check the ticker (BTC, ETH, SOL…).
 x **Screenshot is read poorly** — use lossless PNG, zoom the chart, select the right exchange/platform, specify the ticker and choose a vision model.
+x **“DeepSeek cannot read images”** — switch to a vision-capable provider (OpenAI, Claude, Gemini, OpenRouter, Groq) or set a Vision model in settings.
+x **Screenshot does not paste from clipboard** — take a screenshot first (Win+Shift+S / PrtSc), then click PASTE SCREENSHOT, or select the file with the picker.
 x **OFFLINE in header** — check your internet connection; market data and AI require network.
 x **Slow response** — choose a faster model (Groq, DeepSeek, Gemini Flash) or reduce screenshot size.
 x **Key pasted with spaces/quotes** — click PASTE again; spaces, line breaks and quotes are cleaned automatically.

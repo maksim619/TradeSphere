@@ -160,6 +160,8 @@ class TradeSphereApp:
         self._refresh_knowledge()
         self._refresh_header()
         self._switch_page("chart")
+        self.root.bind("<Control-v>", self._global_paste, add="+")
+        self.root.bind("<Control-V>", self._global_paste, add="+")
         self.root.after(500, self._check_connectivity)
         self.root.after(900, self._warmup_ai)
         self.root.after(30000, self._periodic_connectivity)
@@ -663,9 +665,13 @@ class TradeSphereApp:
         )
         self.upload_zone.pack(fill="x", pady=(0, 12))
         self.upload_label = tk.Label(
-            self.upload_zone, text="📷  НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ",
-            bg=PANEL_2, fg=TEXT, font=(FONT_UI, 10), padx=14, pady=20,
-            cursor="hand2",
+            self.upload_zone,
+            text=self._loc(
+                "📷  НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n"
+                "PNG · JPG · WEBP · BMP  или  Ctrl+V для вставки из буфера"
+            ),
+            bg=PANEL_2, fg=TEXT, font=(FONT_UI, 10), padx=14, pady=16,
+            cursor="hand2", justify="center",
         )
         self.upload_label.pack(fill="x")
         for widget in (self.upload_zone, self.upload_label):
@@ -695,6 +701,9 @@ class TradeSphereApp:
         self._button(
             controls, "▶  ЗАПУСТИТЬ АНАЛИЗ", self._run_analysis, primary=True,
         ).pack(side="right")
+        self._button(
+            controls, "ВСТАВИТЬ СКРИНШОТ", self._paste_image,
+        ).pack(side="right", padx=(0, 8))
 
         result_body = self._panel(page, "> РЕЗУЛЬТАТ", expand=True)
         self.analysis_result = self._text_area(result_body)
@@ -703,18 +712,94 @@ class TradeSphereApp:
         path = filedialog.askopenfilename(
             title=self._loc("Выберите скриншот графика"),
             filetypes=[
-                (self._loc("Изображения"), "*.png *.jpg *.jpeg *.webp *.bmp"),
+                (self._loc("PNG"), "*.png"),
+                (self._loc("JPEG"), "*.jpg *.jpeg"),
+                ("WEBP", "*.webp"),
+                ("BMP", "*.bmp"),
+                ("GIF", "*.gif"),
                 (self._loc("Все файлы"), "*.*"),
             ],
         )
         if not path:
             return
-        self._image_path = path
-        size_kb = Path(path).stat().st_size // 1024
+        self._set_image_path(path)
+
+    def _set_image_path(self, path: str) -> bool:
+        file_path = Path(path)
+        if not file_path.is_file():
+            self._warn("TradeSphere", "Файл не найден.")
+            return False
+        try:
+            size_bytes = file_path.stat().st_size
+            if size_bytes <= 0:
+                raise ValueError("пустой файл")
+            if size_bytes > 30 * 1024 * 1024:
+                raise ValueError("файл больше 30 МБ")
+            from PIL import Image
+            with Image.open(file_path) as img:
+                img.verify()
+        except Exception as exc:
+            self._warn(
+                "TradeSphere",
+                f"Не удалось принять изображение: {exc}\n"
+                "Поддерживаются PNG, JPG, WEBP, BMP. Выберите скриншот или вставьте его из буфера (Ctrl+V).",
+            )
+            return False
+        self._image_path = str(file_path)
+        size_kb = max(1, size_bytes // 1024)
         self.upload_label.configure(
-            text=self._loc(f"🖼  {Path(path).name}  ·  {size_kb} КБ  ·  нажмите, чтобы заменить"),
+            text=self._loc(
+                f"🖼  {file_path.name}  ·  {size_kb} КБ  ·  нажмите, чтобы заменить"
+            ),
             fg=GREEN,
         )
+        return True
+
+    def _paste_image(self, _event=None):
+        data = None
+        try:
+            from PIL import ImageGrab
+            data = ImageGrab.grabclipboard()
+        except Exception:
+            data = None
+        from PIL import Image
+        if isinstance(data, Image.Image):
+            try:
+                tmp_dir = Path(os.environ.get("TEMP") or str(Path.home())) / "TradeSphere"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                target = tmp_dir / "clipboard_screenshot.png"
+                if data.mode in ("RGBA", "P", "LA"):
+                    data = data.convert("RGB")
+                data.save(target, format="PNG")
+                self._set_image_path(str(target))
+            except Exception as exc:
+                self._warn("TradeSphere", f"Не удалось вставить изображение: {exc}")
+            return "break"
+        if isinstance(data, list):
+            for item in data:
+                candidate = Path(str(item))
+                if candidate.is_file() and candidate.suffix.lower() in (
+                    ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif",
+                ):
+                    self._set_image_path(str(candidate))
+                    return "break"
+        self._warn(
+            "TradeSphere",
+            "В буфере обмена нет изображения. Сделайте скриншот (Win+Shift+S или PrtSc) "
+            "и нажмите «ВСТАВИТЬ СКРИНШОТ» или Ctrl+V.",
+        )
+        return "break"
+
+    def _global_paste(self, event=None):
+        if self.current_page != "chart":
+            return None
+        try:
+            widget = self.root.focus_get()
+        except Exception:
+            widget = None
+        if isinstance(widget, (tk.Entry, tk.Text)):
+            return None
+        return self._paste_image(event)
 
     def _run_analysis(self) -> None:
         if not self._image_path:
@@ -722,7 +807,23 @@ class TradeSphereApp:
             return
         if not self._require_ai():
             return
-        raw = Path(self._image_path).read_bytes()
+        cfg = ai_providers.get_ai_config()
+        vision_model = (cfg.get("vision_model") or "").strip()
+        if cfg.get("provider") == "deepseek" and (
+            not vision_model or vision_model.startswith("deepseek")
+        ):
+            if self._ask(
+                "TradeSphere",
+                "DeepSeek не читает изображения. Открыть НАСТРОЙКИ и выбрать "
+                "vision-совместимую нейросеть (OpenAI, Claude, Gemini, OpenRouter, Groq)?",
+            ):
+                self._switch_page("settings")
+            return
+        try:
+            raw = Path(self._image_path).read_bytes()
+        except OSError as exc:
+            self._warn("TradeSphere", f"Не удалось прочитать файл: {exc}")
+            return
         exchange = self.exchange_labels.get(self.analysis_exchange_var.get(), "auto")
         coro = core.analyze_chart(
             raw,
@@ -1380,7 +1481,9 @@ class TradeSphereApp:
         self.set_provider_var.set(current_label)
         provider = self._provider_by_label.get(current_label) or {}
         models = [m["id"] for m in provider.get("models") or []]
-        self._apply_models_to_ui(models, state.get("model") or "", state.get("vision_model") or "")
+        self._apply_models_to_ui(
+            models, state.get("model") or "", state.get("vision_model") or "", provider,
+        )
         self.set_base_var.set(state.get("base_url") or provider.get("base_url") or "")
         self._update_key_hint(state)
         self.set_clear_key_var.set(False)
@@ -1405,10 +1508,15 @@ class TradeSphereApp:
             text += " · сейчас используется ключ из .env"
         self.set_key_hint.configure(text=self._loc(text))
 
-    def _apply_models_to_ui(self, models: list[str], selected: str, vision: str) -> None:
+    def _apply_models_to_ui(self, models: list[str], selected: str, vision: str,
+                            provider: dict | None = None) -> None:
         self.set_model_cb.configure(values=models)
         self.set_model_var.set(selected or (models[0] if models else ""))
         self.set_vision_cb.configure(values=[""] + models)
+        if not vision and provider:
+            vision = next(
+                (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
+            )
         self.set_vision_var.set(vision or "")
 
     def _on_provider_change(self) -> None:
@@ -1417,7 +1525,7 @@ class TradeSphereApp:
             return
         models = [m["id"] for m in provider.get("models") or []]
         self._models_cache = {}
-        self._apply_models_to_ui(models, models[0] if models else "", "")
+        self._apply_models_to_ui(models, models[0] if models else "", "", provider)
         self.set_base_var.set(provider.get("base_url") or "")
         self.set_key_var.set("")
         self._update_key_hint()
@@ -1483,7 +1591,10 @@ class TradeSphereApp:
         def _ok(models: list[str]) -> None:
             selected = self.set_model_var.get().strip()
             vision = self.set_vision_var.get().strip()
-            self._apply_models_to_ui(models, selected, vision)
+            provider = self._provider_by_label.get(self.set_provider_var.get()) or {}
+            if vision and vision not in models:
+                vision = ""
+            self._apply_models_to_ui(models, selected, vision, provider)
             self.set_result_label.configure(
                 text=self._loc(f"Загружено моделей: {len(models)}. Выберите нужную и сохраните настройки."),
                 fg=GREEN,

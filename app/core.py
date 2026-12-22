@@ -319,8 +319,15 @@ ATR: {atr_val} | Конфлюэнс: {conf.get('score', 0)}% (bull:{conf.get('bu
 async def analyze_chart(raw: bytes, timeframe: str = "Авто", exchange: str = "auto",
                         use_knowledge: bool = True, preferences: str = "") -> dict:
     """Анализ скриншота графика выбранной нейросетью."""
-    if len(raw) > 10 * 1024 * 1024:
-        raise ValueError("Файл слишком большой (макс. 10 МБ)")
+    if len(raw) > 30 * 1024 * 1024:
+        raise ValueError("Файл слишком большой (макс. 30 МБ)")
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(raw)) as probe:
+            probe.verify()
+    except Exception as exc:
+        raise ValueError(f"Не удалось распознать изображение: {exc}")
     preferences = sanitize_input(preferences)
     use_k = "true" if use_knowledge else "false"
     cache_key = hashlib.sha256(
