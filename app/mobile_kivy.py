@@ -56,10 +56,19 @@ def asset_path(name: str) -> Path:
     return base / "assets" / name
 
 
-load_dotenv(_ROOT / ".env")
+def _load_env_file(path: Path) -> None:
+    # На Android .pyc-файлы ссылаются на несуществующие пути сборки,
+    # поэтому load_dotenv() без пути (find_dotenv) падает при обходе кадров.
+    try:
+        if path.is_file():
+            load_dotenv(path)
+    except Exception:
+        pass
+
+
+_load_env_file(_ROOT / ".env")
 _data_env = os.getenv("ANDROID_PRIVATE") or os.getenv("APPDATA") or str(Path.home())
-load_dotenv(Path(_data_env) / ".env")
-load_dotenv()
+_load_env_file(Path(_data_env) / ".env")
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
