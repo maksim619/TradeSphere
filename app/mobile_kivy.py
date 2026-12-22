@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import asyncio
 import os
+import queue
 import re
 import sys
 import threading
+import traceback
 import webbrowser
 from pathlib import Path
 
@@ -107,11 +109,16 @@ def _request_android_permissions() -> None:
         return
     try:
         from android.permissions import Permission, request_permissions
-        perms = [Permission.INTERNET, Permission.READ_EXTERNAL_STORAGE]
-        media = getattr(Permission, "READ_MEDIA_IMAGES", None)
-        if media is not None:
-            perms.append(media)
-        request_permissions(perms)
+        perms = []
+        storage = getattr(Permission, "READ_EXTERNAL_STORAGE", None)
+        if storage is not None:
+            perms.append(storage)
+        for name in ("READ_MEDIA_IMAGES", "READ_MEDIA_VISUAL_USER_SELECTED"):
+            extra = getattr(Permission, name, None)
+            if extra is not None:
+                perms.append(extra)
+        if perms:
+            request_permissions(perms)
     except Exception:
         pass
 
@@ -119,6 +126,7 @@ def _request_android_permissions() -> None:
 class AsyncBridge:
     def __init__(self):
         self.loop = asyncio.new_event_loop()
+        self._queue: queue.Queue = queue.Queue()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -130,14 +138,27 @@ class AsyncBridge:
         future = asyncio.run_coroutine_threadsafe(coro, self.loop)
 
         def _callback(fut):
+            # Результат из фонового потока передаём через очередь,
+            # которую опрашивает главный поток Kivy.
             try:
                 result = fut.result()
             except Exception as exc:  # noqa: BLE001
-                Clock.schedule_once(lambda _dt, e=exc: on_error(e), 0)
+                self._queue.put((on_error, exc))
             else:
-                Clock.schedule_once(lambda _dt, r=result: on_done(r), 0)
+                self._queue.put((on_done, result))
 
         future.add_done_callback(_callback)
+
+    def poll(self) -> None:
+        while True:
+            try:
+                callback, value = self._queue.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                callback(value)
+            except Exception:
+                traceback.print_exc()
 
     def stop(self) -> None:
         try:
@@ -326,8 +347,10 @@ class TradeSphereAndroidApp(App):
         ("help", "ПОМОЩЬ"),
     ]
 
+    def on_start(self):
+        Clock.schedule_once(lambda _dt: _request_android_permissions(), 0.6)
+
     def build(self):
-        _request_android_permissions()
         Window.clearcolor = BG
         try:
             icon = asset_path("icon.png")
@@ -352,6 +375,7 @@ class TradeSphereAndroidApp(App):
         root = BoxLayout(orientation="vertical", spacing=0)
         self.root = root
         self._build_root()
+        Clock.schedule_interval(lambda _dt: self.bridge.poll(), 0.05)
         Clock.schedule_once(lambda _dt: self._check_connectivity(), 0.5)
         Clock.schedule_once(lambda _dt: self._warmup_ai(), 1.2)
         Clock.schedule_interval(lambda _dt: self._check_connectivity(), 30)
@@ -662,12 +686,17 @@ class TradeSphereAndroidApp(App):
         panel = Panel("> АНАЛИЗ ГРАФИКА")
         page.add_widget(panel)
         self.upload_label = self._wrap_label(
-            "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n(PNG, JPG, WEBP, BMP — до 10 МБ)", GREEN, 12, True,
+            "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n(PNG, JPG, WEBP, BMP — до 30 МБ)", GREEN, 12, True,
         )
         upload_btn = NeonButton(text="ВЫБРАТЬ СКРИНШОТ", primary=True)
         upload_btn.bind(on_press=lambda *_: self._pick_image())
         panel.body.add_widget(upload_btn)
         panel.body.add_widget(self.upload_label)
+        self.upload_preview = Image(
+            source="", size_hint_y=None, height=0, opacity=0,
+            allow_stretch=True, keep_ratio=True,
+        )
+        panel.body.add_widget(self.upload_preview)
         self.analysis_exchange_sp = DarkSpinner(text=self._loc("Авто"), values=list(self.exchange_labels.keys()))
         self.analysis_tf_sp = DarkSpinner(text=self._loc("Авто"), values=core.TF_OPTIONS)
         self.analysis_prefs_input = NeonInput(hint_text=self._loc("BTC скальпинг, EURUSD H1..."))
@@ -689,12 +718,8 @@ class TradeSphereAndroidApp(App):
 
     def _pick_image(self) -> None:
         def _selected(path: str) -> None:
-            self._image_path = path
-            try:
-                size_kb = Path(path).stat().st_size // 1024
-            except OSError:
-                size_kb = 0
-            self.upload_label.text = self._loc(f"ВЫБРАН: {Path(path).name} · {size_kb} КБ")
+            if not self._set_image_path(path):
+                return
 
         self._pick_file(
             "Выберите скриншот графика",
@@ -702,11 +727,64 @@ class TradeSphereAndroidApp(App):
             _selected,
         )
 
+    def _set_image_path(self, path: str) -> bool:
+        file_path = Path(path)
+        if not file_path.is_file():
+            self._popup_message("TradeSphere", "Файл не найден.")
+            return False
+        try:
+            size_bytes = file_path.stat().st_size
+            if size_bytes <= 0:
+                raise ValueError("пустой файл")
+            if size_bytes > 30 * 1024 * 1024:
+                raise ValueError("файл больше 30 МБ")
+            from PIL import Image as PILImage
+            with PILImage.open(file_path) as img:
+                img.load()
+                width, height = img.size
+        except Exception as exc:
+            self._popup_message(
+                "TradeSphere",
+                f"Не удалось принять изображение: {exc}\n"
+                "Поддерживаются PNG, JPG, WEBP, BMP.",
+            )
+            return False
+        self._image_path = str(file_path)
+        size_kb = max(1, size_bytes // 1024)
+        self.upload_label.text = self._loc(
+            f"ВЫБРАН: {file_path.name} · {size_kb} КБ · {width}×{height}"
+        )
+        try:
+            self.upload_preview.source = str(file_path)
+            self.upload_preview.reload()
+            self.upload_preview.height = dp(190)
+            self.upload_preview.opacity = 1
+        except Exception:
+            pass
+        return True
+
     def _run_analysis(self) -> None:
         if not self._image_path:
             self._popup_message("TradeSphere", "Выберите скриншот графика")
             return
         if not self._require_ai():
+            return
+        cfg = ai_providers.get_ai_config()
+        vision_model = (cfg.get("vision_model") or "").strip()
+        if cfg.get("provider") == "deepseek" and (
+            not vision_model or vision_model.startswith("deepseek")
+        ):
+            self._popup_message(
+                "TradeSphere",
+                "DeepSeek не читает изображения. Откройте НАСТРОЙКИ и выберите "
+                "OpenAI, Claude, Gemini, OpenRouter, Groq, xAI или Mistral.",
+            )
+            self._set_result(
+                self.analysis_result,
+                "ОШИБКА: DeepSeek не принимает изображения — выберите "
+                "vision-совместимую нейросеть в НАСТРОЙКАХ.",
+            )
+            self._switch_page("settings")
             return
         try:
             raw = Path(self._image_path).read_bytes()
@@ -1211,7 +1289,10 @@ class TradeSphereAndroidApp(App):
         self.set_model_sp.text = models[0] if models else ""
         self.set_model_input.text = models[0] if models else ""
         self.set_vision_sp.values = [""] + models
-        self.set_vision_sp.text = ""
+        auto_vision = next(
+            (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
+        )
+        self.set_vision_sp.text = auto_vision
         self.set_base_input.text = provider.get("base_url") or ""
         self.set_key_input.text = ""
         self._update_key_hint()
@@ -1233,7 +1314,10 @@ class TradeSphereAndroidApp(App):
         self.set_model_sp.text = model
         self.set_model_input.text = model
         self.set_vision_sp.values = [""] + models
-        self.set_vision_sp.text = state.get("vision_model") or ""
+        vision = state.get("vision_model") or next(
+            (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
+        )
+        self.set_vision_sp.text = vision
         self.set_base_input.text = state.get("base_url") or provider.get("base_url") or ""
         self.set_clear_cb.active = False
         self._update_key_hint(state)
@@ -1342,6 +1426,8 @@ class TradeSphereAndroidApp(App):
 
         def _ok(models: list[str]) -> None:
             selected = self.set_model_input.text.strip()
+            current_vision = self.set_vision_sp.text.strip()
+            provider = self._provider_by_label.get(self.set_provider_sp.text) or {}
             self.set_model_sp.values = models
             if selected and selected in models:
                 self.set_model_sp.text = selected
@@ -1349,6 +1435,13 @@ class TradeSphereAndroidApp(App):
                 self.set_model_sp.text = models[0]
                 self.set_model_input.text = models[0]
             self.set_vision_sp.values = [""] + models
+            if current_vision and current_vision in models:
+                self.set_vision_sp.text = current_vision
+            else:
+                auto = next(
+                    (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
+                )
+                self.set_vision_sp.text = auto
             self.set_result_label.text = self._loc(
                 f"Загружено моделей: {len(models)}. Выберите нужную и сохраните настройки."
             )
