@@ -388,6 +388,10 @@ class NeonInput(TextInput):
         kwargs.setdefault("multiline", False)
         kwargs.setdefault("size_hint_y", None)
         kwargs.setdefault("height", dp(46))
+        # Kivy по умолчанию ставит input_type='null' — на Android в этом
+        # режиме системная экранная клавиатура не открывается.
+        kwargs.setdefault("input_type", "text")
+        kwargs.setdefault("keyboard_suggestions", False)
         super().__init__(
             background_normal="", background_active="", background_color=(0, 0, 0, 0),
             foreground_color=TEXT, cursor_color=GREEN, hint_text_color=DIM,
@@ -407,6 +411,19 @@ class NeonInput(TextInput):
     def _on_focus(self, _inst, focused):
         self._border_color_instr.rgba = GREEN_DIM if focused else BORDER
         self._update_bg()
+
+    def on_touch_down(self, touch):
+        if self.disabled or not self.collide_point(*touch.pos):
+            return super().on_touch_down(touch)
+        handled = super().on_touch_down(touch)
+        if not self.focus:
+            self.focus = True
+        try:
+            if self.keyboard_mode == "managed":
+                self.show_keyboard()
+        except Exception:
+            pass
+        return handled or True
 
     def _update_bg(self, *_args):
         x, y = self.pos
@@ -596,6 +613,10 @@ class TradeSphereAndroidApp(App):
 
     def build(self):
         Window.clearcolor = BG
+        try:
+            Window.softinput_mode = "below_target"
+        except Exception:
+            pass
         try:
             icon = asset_path("icon.png")
             if icon.exists():
