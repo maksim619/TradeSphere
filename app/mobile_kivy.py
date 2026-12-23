@@ -1688,11 +1688,48 @@ class TradeSphereAndroidApp(App):
             text += " · сейчас используется ключ из .env"
         self.set_key_hint.text = self._loc(text)
 
-    def _paste_key(self) -> None:
+    def _read_clipboard_text(self) -> str:
+        """Чтение текста из буфера обмена.
+
+        На Android Kivy-провайдер буфера иногда возвращает Java-объект
+        CharSequence, на котором падает .encode() — поэтому читаем
+        напрямую через ClipboardManager (jnius), с fallback на Kivy.
+        """
+        if kivy_platform == "android":
+            try:
+                from jnius import autoclass
+                activity = _get_android_activity()
+                if activity is not None:
+                    Context = autoclass("android.content.Context")
+                    clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
+                    if clipboard is not None:
+                        primary = clipboard.getPrimaryClip()
+                        if primary is not None and primary.getItemCount() > 0:
+                            item = primary.getItemAt(0)
+                            if item is not None:
+                                text = item.getText()
+                                if text is not None:
+                                    return str(text)
+                                coerced = item.coerceToText(activity)
+                                if coerced is not None:
+                                    return str(coerced)
+            except Exception as exc:
+                try:
+                    print("Android clipboard read error:", exc)
+                except Exception:
+                    pass
         try:
-            raw = Clipboard.paste() or ""
+            raw = Clipboard.paste()
+            if raw is None:
+                return ""
+            if isinstance(raw, bytes):
+                return raw.decode("utf-8", errors="replace")
+            return str(raw)
         except Exception:
-            raw = ""
+            return ""
+
+    def _paste_key(self) -> None:
+        raw = self._read_clipboard_text()
         clean = "".join(raw.strip().strip("\"'").split())
         if not clean:
             self.set_result_label.text = self._loc(
@@ -1871,10 +1908,7 @@ class TradeSphereAndroidApp(App):
             )
             self.news_result_label.color = YELLOW
             return
-        try:
-            raw = Clipboard.paste() or ""
-        except Exception:
-            raw = ""
+        raw = self._read_clipboard_text()
         clean = "".join(raw.strip().strip("\"'").split())
         if not clean:
             self.news_result_label.text = self._loc(
