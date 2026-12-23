@@ -27,6 +27,7 @@ EN: dict[str, str] = {
     "РАЗДЕЛЫ": "SECTIONS",
     "ПОДКЛЮЧЕНИЕ...": "CONNECTING...",
     "AI не настроен — откройте «Настройки»": "AI is not configured — open Settings",
+    "AI не настроен": "AI is not configured",
     " · подключено": " · connected",
     " · ошибка подключения": " · connection error",
     # Панели

@@ -297,41 +297,70 @@ class Panel(BoxLayout):
         super().__init__(orientation="vertical", size_hint_y=None, spacing=0, **kwargs)
         self.bind(minimum_height=self.setter("height"))
         with self.canvas.before:
-            Color(*PANEL)
-            self._bg = Rectangle(pos=self.pos, size=self.size)
             Color(*BORDER)
-            self._border = Line(rectangle=(self.x, self.y, self.width, self.height), width=1.1)
+            self._border = RoundedRectangle(radius=[dp(14)])
+            Color(*PANEL)
+            self._bg = RoundedRectangle(radius=[dp(13)])
         self.bind(pos=self._redraw, size=self._redraw)
         self.header = Label(
-            text=title, color=GREEN_DIM, bold=True, font_size=sp(13),
-            halign="left", valign="middle", size_hint_y=None, height=dp(36),
-            padding=(dp(12), 0),
+            text=title, color=GREEN_DIM, bold=True, font_size=sp(12),
+            halign="left", valign="middle", size_hint_y=None, height=dp(38),
+            padding=(dp(14), 0),
         )
-        self.header.bind(size=lambda lbl, size: setattr(lbl, "text_size", (max(size[0] - 24, 50), None)))
+        self.header.bind(size=lambda lbl, size: setattr(lbl, "text_size", (max(size[0] - 28, 50), None)))
         self.add_widget(self.header)
         self.add_widget(Separator())
         self.body = BoxLayout(
-            orientation="vertical", size_hint_y=None, spacing=dp(8),
-            padding=[dp(12), dp(10)],
+            orientation="vertical", size_hint_y=None, spacing=dp(9),
+            padding=[dp(14), dp(12)],
         )
         self.body.bind(minimum_height=self.body.setter("height"))
         self.add_widget(self.body)
 
     def _redraw(self, *_args):
-        self._bg.pos = self.pos
-        self._bg.size = self.size
-        self._border.rectangle = (self.x, self.y, self.width, self.height)
+        x, y = self.pos
+        w, h = self.size
+        self._border.pos = (x, y)
+        self._border.size = (w, h)
+        self._bg.pos = (x + 1.2, y + 1.2)
+        self._bg.size = (max(w - 2.4, 0), max(h - 2.4, 0))
 
 
 class NeonButton(Button):
     def __init__(self, text="", *, danger=False, primary=False, **kwargs):
-        fg = RED if danger else GREEN
-        bg = (0.094, 0.039, 0.047, 1) if danger else (GREEN_DARK if primary else PANEL_2)
-        super().__init__(
-            text=text, color=fg, background_normal="", background_down="",
-            background_color=bg, bold=True, font_size=sp(12),
-            size_hint_y=None, height=dp(44), **kwargs,
+        self._fg = RED if danger else GREEN
+        self._border_col = RED if danger else (GREEN if primary else GREEN_DIM)
+        self._bg_col = (
+            (0.094, 0.039, 0.047, 1) if danger
+            else (GREEN_DARK if primary else PANEL_2)
         )
+        self._bg_down = (0.14, 0.055, 0.065, 1) if danger else (0.04, 0.24, 0.10, 1)
+        kwargs.setdefault("size_hint_y", None)
+        kwargs.setdefault("height", dp(44))
+        super().__init__(
+            text=text, color=self._fg, background_normal="", background_down="",
+            background_color=(0, 0, 0, 0), bold=True, font_size=sp(12), **kwargs,
+        )
+        with self.canvas.before:
+            self._border_color_instr = Color(*self._border_col)
+            self._rr_border = RoundedRectangle(radius=[dp(10)])
+            self._bg_color_instr = Color(*self._bg_col)
+            self._rr_bg = RoundedRectangle(radius=[dp(9)])
+        self.bind(pos=self._update_bg, size=self._update_bg, state=self._on_state_bg)
+        self._update_bg()
+
+    def _on_state_bg(self, *_args):
+        col = self._bg_down if self.state == "down" else self._bg_col
+        self._bg_color_instr.rgba = col
+        self._update_bg()
+
+    def _update_bg(self, *_args):
+        x, y = self.pos
+        w, h = self.size
+        self._rr_border.pos = (x, y)
+        self._rr_border.size = (w, h)
+        self._rr_bg.pos = (x + 1.4, y + 1.4)
+        self._rr_bg.size = (max(w - 2.8, 0), max(h - 2.8, 0))
 
 
 class NeonInput(TextInput):
@@ -340,10 +369,29 @@ class NeonInput(TextInput):
         kwargs.setdefault("size_hint_y", None)
         kwargs.setdefault("height", dp(46))
         super().__init__(
-            background_normal="", background_active="", background_color=INPUT_BG,
+            background_normal="", background_active="", background_color=(0, 0, 0, 0),
             foreground_color=TEXT, cursor_color=GREEN, hint_text_color=DIM,
-            font_size=sp(14), padding=[dp(10), dp(10), dp(10), dp(10)], **kwargs,
+            font_size=sp(14), padding=[dp(12), dp(12), dp(12), dp(12)], **kwargs,
         )
+        with self.canvas.before:
+            self._border_color_instr = Color(*BORDER)
+            self._rr_border = RoundedRectangle(radius=[dp(10)])
+            Color(*INPUT_BG)
+            self._rr_bg = RoundedRectangle(radius=[dp(9)])
+        self.bind(pos=self._update_bg, size=self._update_bg, focus=self._on_focus)
+        self._update_bg()
+
+    def _on_focus(self, _inst, focused):
+        self._border_color_instr.rgba = GREEN_DIM if focused else BORDER
+        self._update_bg()
+
+    def _update_bg(self, *_args):
+        x, y = self.pos
+        w, h = self.size
+        self._rr_border.pos = (x, y)
+        self._rr_border.size = (w, h)
+        self._rr_bg.pos = (x + 1.4, y + 1.4)
+        self._rr_bg.size = (max(w - 2.8, 0), max(h - 2.8, 0))
 
 
 class DarkSpinnerOption(Button):
@@ -359,9 +407,24 @@ class DarkSpinner(Spinner):
         kwargs.setdefault("size_hint_y", None)
         kwargs.setdefault("height", dp(46))
         super().__init__(
-            background_normal="", background_down="", background_color=INPUT_BG,
+            background_normal="", background_down="", background_color=(0, 0, 0, 0),
             color=GREEN, font_size=sp(13), option_cls=DarkSpinnerOption, **kwargs,
         )
+        with self.canvas.before:
+            Color(*BORDER)
+            self._rr_border = RoundedRectangle(radius=[dp(10)])
+            Color(*INPUT_BG)
+            self._rr_bg = RoundedRectangle(radius=[dp(9)])
+        self.bind(pos=self._update_bg, size=self._update_bg)
+        self._update_bg()
+
+    def _update_bg(self, *_args):
+        x, y = self.pos
+        w, h = self.size
+        self._rr_border.pos = (x, y)
+        self._rr_border.size = (w, h)
+        self._rr_bg.pos = (x + 1.4, y + 1.4)
+        self._rr_bg.size = (max(w - 2.8, 0), max(h - 2.8, 0))
 
 
 class DarkCheckBox(CheckBox):
@@ -375,8 +438,13 @@ class MenuIconButton(Button):
     def __init__(self, **kwargs):
         super().__init__(
             background_normal="", background_down="", background_color=(0, 0, 0, 0),
-            size_hint=(None, None), size=(dp(42), dp(42)), **kwargs,
+            size_hint=(None, None), size=(dp(44), dp(44)), **kwargs,
         )
+        with self.canvas.before:
+            Color(*BORDER)
+            self._bg_border = RoundedRectangle(radius=[dp(11)])
+            Color(*PANEL_2)
+            self._bg = RoundedRectangle(radius=[dp(10)])
         with self.canvas.after:
             Color(*GREEN)
             self._bars = [Rectangle() for _ in range(3)]
@@ -384,16 +452,59 @@ class MenuIconButton(Button):
         self._update()
 
     def _update(self, *_args):
+        x, y = self.pos
         w, h = self.size
+        self._bg_border.pos = (x, y)
+        self._bg_border.size = (w, h)
+        self._bg.pos = (x + 1.3, y + 1.3)
+        self._bg.size = (max(w - 2.6, 0), max(h - 2.6, 0))
         line_w = dp(22)
         line_h = dp(2.6)
         gap = dp(6.2)
-        start_x = self.x + (w - line_w) / 2
+        start_x = x + (w - line_w) / 2
         total_h = line_h * 3 + gap * 2
-        start_y = self.y + (h - total_h) / 2
+        start_y = y + (h - total_h) / 2
         for i, bar in enumerate(self._bars):
             bar.pos = (start_x, start_y + (2 - i) * (line_h + gap))
             bar.size = (line_w, line_h)
+
+
+class DrawerItemButton(Button):
+    """Пункт вертикального меню с закруглённой подсветкой."""
+
+    def __init__(self, text="", **kwargs):
+        super().__init__(
+            text=text, color=TEXT, background_normal="", background_down="",
+            background_color=(0, 0, 0, 0), bold=False, font_size=sp(13),
+            halign="left", valign="middle", size_hint_y=None, height=dp(48), **kwargs,
+        )
+        with self.canvas.before:
+            self._border_instr = Color(0, 0, 0, 0)
+            self._rr_border = RoundedRectangle(radius=[dp(11)])
+            self._bg_instr = Color(0, 0, 0, 0)
+            self._rr_bg = RoundedRectangle(radius=[dp(10)])
+        self.bind(pos=self._update_bg, size=self._update_bg)
+        self._update_bg()
+
+    def set_active(self, active: bool) -> None:
+        if active:
+            self._bg_instr.rgba = GREEN_DARK
+            self._border_instr.rgba = (GREEN_DIM[0], GREEN_DIM[1], GREEN_DIM[2], 0.85)
+            self.color = GREEN
+            self.bold = True
+        else:
+            self._bg_instr.rgba = (0, 0, 0, 0)
+            self._border_instr.rgba = (0, 0, 0, 0)
+            self.color = TEXT
+            self.bold = False
+
+    def _update_bg(self, *_args):
+        x, y = self.pos
+        w, h = self.size
+        self._rr_border.pos = (x, y)
+        self._rr_border.size = (w, h)
+        self._rr_bg.pos = (x + 1.2, y + 1.2)
+        self._rr_bg.size = (max(w - 2.4, 0), max(h - 2.4, 0))
 
 
 GALLERY_REQUEST_CODE = 0x5453
@@ -490,6 +601,8 @@ class TradeSphereAndroidApp(App):
 
         self.container = FloatLayout()
         self.menu_open = False
+        self._page_inners = []
+        Window.bind(size=self._on_window_resize)
         self._build_root()
         Clock.schedule_interval(lambda _dt: self.bridge.poll(), 0.05)
         Clock.schedule_once(lambda _dt: self._check_connectivity(), 0.5)
@@ -510,6 +623,7 @@ class TradeSphereAndroidApp(App):
         self.container.clear_widgets()
         self.pages: dict[str, ScrollView] = {}
         self.menu_items: dict[str, Button] = {}
+        self._page_inners = []
         self.current_page = "chart"
         self.menu_open = False
         self.exchange_labels = {
@@ -535,6 +649,9 @@ class TradeSphereAndroidApp(App):
         self._build_help_page()
         self._build_drawer()
         self._translate_widget_tree(self.container)
+        for page_scroll in self.pages.values():
+            self._translate_widget_tree(page_scroll)
+        self._update_page_layout()
         self._load_ai_state()
         self._load_news_state()
         self._load_exchanges_state()
@@ -542,6 +659,33 @@ class TradeSphereAndroidApp(App):
         self._refresh_header()
         self._switch_page("settings" if getattr(self, "_rebuild_target", None) == "settings" else "chart")
         self._rebuild_target = None
+
+    def _on_window_resize(self, *_args) -> None:
+        Clock.schedule_once(lambda _dt: self._update_page_layout(), 0)
+
+    def _update_page_layout(self) -> None:
+        width = Window.width or dp(360)
+        content_w = min(max(width - dp(20), dp(260)), dp(560))
+        side = max(dp(10), (width - content_w) / 2)
+        for inner in getattr(self, "_page_inners", []):
+            try:
+                inner.padding = [side, dp(10), side, dp(12)]
+            except Exception:
+                pass
+        drawer = getattr(self, "drawer", None)
+        if drawer is not None:
+            new_w = min(dp(292), max(dp(240), width * 0.84))
+            drawer.width = new_w
+            if not getattr(self, "menu_open", False):
+                drawer.x = -new_w
+            else:
+                drawer.x = 0
+            self._drawer_redraw()
+        if hasattr(self, "drawer_scrim"):
+            if getattr(self, "menu_open", False):
+                self.drawer_scrim.size_hint = (1, 1)
+            elif getattr(self, "drawer_scrim", None) is not None:
+                self.drawer_scrim.size = (0, 0)
 
     def _translate_widget_tree(self, widget) -> None:
         if isinstance(widget, (Label, Button)) and not isinstance(widget, Spinner):
@@ -593,14 +737,19 @@ class TradeSphereAndroidApp(App):
         label.text = result_markup(text)
 
     def _scroll_page(self, key: str) -> BoxLayout:
-        scroll = ScrollView(size_hint=(1, 1), bar_width=dp(5), bar_color=GREEN_DIM)
+        scroll = ScrollView(
+            size_hint=(1, 1), bar_width=dp(4), bar_color=GREEN_DIM,
+            bar_inactive_color=BORDER, scroll_type=["bars", "content"],
+        )
         inner = BoxLayout(
-            orientation="vertical", size_hint_y=None, spacing=dp(10),
-            padding=[dp(10), dp(10)],
+            orientation="vertical", size_hint_y=None, spacing=dp(12),
+            padding=[dp(10), dp(10), dp(10), dp(14)],
         )
         inner.bind(minimum_height=inner.setter("height"))
         scroll.add_widget(inner)
         self.pages[key] = scroll
+        self._page_inners = getattr(self, "_page_inners", [])
+        self._page_inners.append(inner)
         return inner
 
     def _run(self, coro, on_done, on_error, result_label: Label | None = None,
@@ -627,7 +776,7 @@ class TradeSphereAndroidApp(App):
 
     # ─── Шапка и навигация ──────────────────────────────────
     def _build_header(self) -> BoxLayout:
-        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(92), spacing=0)
+        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(80), spacing=0)
         with wrapper.canvas.before:
             Color(*PANEL_2)
             self._hdr_bg = Rectangle(pos=wrapper.pos, size=wrapper.size)
@@ -635,7 +784,7 @@ class TradeSphereAndroidApp(App):
             pos=lambda w, p: setattr(self._hdr_bg, "pos", p),
             size=lambda w, s: setattr(self._hdr_bg, "size", s),
         )
-        top = BoxLayout(orientation="horizontal", padding=[dp(8), dp(6)], spacing=dp(8))
+        top = BoxLayout(orientation="horizontal", padding=[dp(10), dp(10)], spacing=dp(8))
         self.menu_button = MenuIconButton()
         self.menu_button.bind(
             on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
@@ -646,7 +795,7 @@ class TradeSphereAndroidApp(App):
             top.add_widget(Image(source=str(icon_path), size_hint=(None, None), size=(dp(40), dp(40))))
         title_box = BoxLayout(orientation="vertical", spacing=0)
         title_lbl = Label(
-            text="TRADESPHERE", color=GREEN, bold=True, font_size=sp(18),
+            text="TRADESPHERE", color=GREEN, bold=True, font_size=sp(16),
             halign="left", valign="middle",
         )
         title_lbl.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
@@ -670,12 +819,12 @@ class TradeSphereAndroidApp(App):
     def _build_drawer(self) -> None:
         self.drawer_scrim = Button(
             background_normal="", background_down="", background_color=(0, 0, 0, 1),
-            opacity=0, disabled=True, size_hint=(1, 1), pos_hint={"x": 0, "y": 0},
+            opacity=0, disabled=True, size_hint=(None, None), size=(0, 0), pos_hint={"x": 0, "y": 0},
         )
         self.drawer_scrim.bind(on_release=lambda *_: self._close_menu())
         self.container.add_widget(self.drawer_scrim)
 
-        width = dp(286)
+        width = min(dp(292), max(dp(240), (Window.width or dp(360)) * 0.84))
         self.drawer = BoxLayout(
             orientation="vertical", size_hint=(None, 1), width=width,
             x=-width, y=0, spacing=0,
@@ -728,14 +877,9 @@ class TradeSphereAndroidApp(App):
         items.bind(minimum_height=items.setter("height"))
         for key, label in self.NAV:
             display = self._loc(label) if self.lang == "en" else label
-            btn = Button(
-                text=display, color=TEXT,
-                background_normal="", background_down="", background_color=(0, 0, 0, 0),
-                bold=False, font_size=sp(13), halign="left", valign="middle",
-                size_hint_y=None, height=dp(50),
-            )
-            btn.text_size = (width - dp(40), dp(50))
-            btn.padding = (dp(22), 0)
+            btn = DrawerItemButton(text=display)
+            btn.text_size = (width - dp(44), dp(48))
+            btn.padding = (dp(18), 0)
             btn.bind(on_release=lambda _b, k=key: self._select_menu(k))
             self.menu_items[key] = btn
             items.add_widget(btn)
@@ -759,7 +903,10 @@ class TradeSphereAndroidApp(App):
         if getattr(self, "menu_open", False):
             return
         self.menu_open = True
+        self.drawer.width = min(dp(292), max(dp(240), (Window.width or dp(360)) * 0.84))
+        self.drawer_scrim.size_hint = (1, 1)
         self.drawer_scrim.disabled = False
+        self.drawer_scrim.opacity = 0
         Animation(opacity=0.55, duration=0.16).start(self.drawer_scrim)
         Animation(x=0, duration=0.22, t="out_quad").start(self.drawer)
 
@@ -769,11 +916,16 @@ class TradeSphereAndroidApp(App):
         self.menu_open = False
         Animation(opacity=0.0, duration=0.14).start(self.drawer_scrim)
         Animation(x=-self.drawer.width, duration=0.2, t="out_quad").start(self.drawer)
-        Clock.schedule_once(self._disable_drawer_scrim, 0.24)
+        Clock.schedule_once(self._finish_close_menu, 0.24)
 
-    def _disable_drawer_scrim(self, _dt) -> None:
+    def _finish_close_menu(self, _dt) -> None:
         if not getattr(self, "menu_open", False) and hasattr(self, "drawer_scrim"):
+            # Нулевой размер обязателен: даже disabled-виджет в Kivy
+            # перехватывает касания, если попадает под точку нажатия.
             self.drawer_scrim.disabled = True
+            self.drawer_scrim.size_hint = (None, None)
+            self.drawer_scrim.size = (0, 0)
+            self.drawer_scrim.opacity = 0
 
     def _select_menu(self, key: str) -> None:
         self._switch_page(key)
@@ -786,14 +938,7 @@ class TradeSphereAndroidApp(App):
         self.page_container.clear_widgets()
         self.page_container.add_widget(self.pages[key])
         for name, btn in self.menu_items.items():
-            if name == key:
-                btn.background_color = GREEN_DARK
-                btn.color = GREEN
-                btn.bold = True
-            else:
-                btn.background_color = (0, 0, 0, 0)
-                btn.color = TEXT
-                btn.bold = False
+            btn.set_active(name == key)
 
     def _refresh_header(self) -> None:
         cfg = ai_providers.get_ai_config()
@@ -801,7 +946,7 @@ class TradeSphereAndroidApp(App):
             self.ai_label.text = self._loc(f"AI: {cfg['label']} · {cfg['model']}")
             self.ai_label.color = GREEN_DIM
         else:
-            self.ai_label.text = self._loc("AI не настроен — откройте «Настройки»")
+            self.ai_label.text = self._loc("AI не настроен")
             self.ai_label.color = YELLOW
 
     async def _ping_internet(self) -> bool:
@@ -917,13 +1062,18 @@ class TradeSphereAndroidApp(App):
         panel.body.add_widget(self._field("Таймфрейм", self.analysis_tf_sp))
         panel.body.add_widget(self._field("Пожелания (тикер и стиль)", self.analysis_prefs_input))
         kb_row = BoxLayout(size_hint_y=None, height=dp(36), spacing=dp(8))
-        self.analysis_kb_cb = DarkCheckBox(active=True, size_hint=(None, None), size=(dp(32), dp(32)))
+        self.analysis_kb_cb = DarkCheckBox(active=True, size_hint=(None, None), size=(dp(30), dp(30)))
         kb_row.add_widget(self.analysis_kb_cb)
         kb_row.add_widget(self._header_label(self._loc("Использовать базу знаний"), TEXT, 11))
         panel.body.add_widget(kb_row)
-        btn = NeonButton(text="▶  ЗАПУСТИТЬ АНАЛИЗ", primary=True)
-        btn.bind(on_press=lambda *_: self._run_analysis())
-        panel.body.add_widget(btn)
+        action_row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(8))
+        paste_btn = NeonButton(text="ВСТАВИТЬ СКРИНШОТ")
+        paste_btn.bind(on_press=lambda *_: self._paste_image())
+        run_btn = NeonButton(text="ЗАПУСТИТЬ АНАЛИЗ", primary=True)
+        run_btn.bind(on_press=lambda *_: self._run_analysis())
+        action_row.add_widget(paste_btn)
+        action_row.add_widget(run_btn)
+        panel.body.add_widget(action_row)
         result_panel = Panel("> РЕЗУЛЬТАТ")
         self.analysis_result = self._result_label()
         result_panel.body.add_widget(self.analysis_result)
@@ -1525,14 +1675,14 @@ class TradeSphereAndroidApp(App):
         self.set_key_hint = self._wrap_label("", DIM, 10)
         panel.body.add_widget(self.set_key_hint)
 
-        buttons = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
-        save_btn = NeonButton(text="СОХРАНИТЬ", primary=True)
-        test_btn = NeonButton(text="ПРОВЕРИТЬ")
-        models_btn = NeonButton(text="МОДЕЛИ")
+        save_btn = NeonButton(text="СОХРАНИТЬ НАСТРОЙКИ", primary=True)
         save_btn.bind(on_press=lambda *_: self._save_ai_settings())
+        panel.body.add_widget(save_btn)
+        buttons = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        test_btn = NeonButton(text="ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ")
+        models_btn = NeonButton(text="ЗАГРУЗИТЬ МОДЕЛИ")
         test_btn.bind(on_press=lambda *_: self._test_ai())
         models_btn.bind(on_press=lambda *_: self._fetch_models())
-        buttons.add_widget(save_btn)
         buttons.add_widget(test_btn)
         buttons.add_widget(models_btn)
         panel.body.add_widget(buttons)
@@ -1562,10 +1712,10 @@ class TradeSphereAndroidApp(App):
         news_key_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
         news_key_box.bind(minimum_height=news_key_box.setter("height"))
         news_key_box.add_widget(self._header_label(self._loc("API-ключ").upper(), DIM, 10, True))
-        news_key_row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
-        news_key_row.add_widget(self.news_key_input)
-        news_paste = NeonButton(text="ВСТАВИТЬ", size_hint_x=None, width=dp(100))
-        news_clear = NeonButton(text="ОЧИСТИТЬ", danger=True, size_hint_x=None, width=dp(100))
+        news_key_box.add_widget(self.news_key_input)
+        news_key_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        news_paste = NeonButton(text="ВСТАВИТЬ")
+        news_clear = NeonButton(text="ОЧИСТИТЬ", danger=True)
         news_paste.bind(on_press=lambda *_: self._paste_news_key())
         news_clear.bind(on_press=lambda *_: self._clear_news_key())
         news_key_row.add_widget(news_paste)
@@ -1576,17 +1726,17 @@ class TradeSphereAndroidApp(App):
         news_panel.body.add_widget(self.news_desc_label)
         self.news_hint_label = self._wrap_label("", GREEN_DIM, 10)
         news_panel.body.add_widget(self.news_hint_label)
-        news_buttons = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(6))
+        news_row1 = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
         open_btn = NeonButton(text="ОТКРЫТЬ САЙТ")
-        save_news = NeonButton(text="СОХРАНИТЬ НОВОСТИ", primary=True)
         test_news = NeonButton(text="ПРОВЕРИТЬ НОВОСТИ")
         open_btn.bind(on_press=lambda *_: self._open_news_site())
-        save_news.bind(on_press=lambda *_: self._save_news_settings())
         test_news.bind(on_press=lambda *_: self._test_news())
-        news_buttons.add_widget(open_btn)
-        news_buttons.add_widget(save_news)
-        news_buttons.add_widget(test_news)
-        news_panel.body.add_widget(news_buttons)
+        news_row1.add_widget(open_btn)
+        news_row1.add_widget(test_news)
+        news_panel.body.add_widget(news_row1)
+        save_news = NeonButton(text="СОХРАНИТЬ НОВОСТИ", primary=True)
+        save_news.bind(on_press=lambda *_: self._save_news_settings())
+        news_panel.body.add_widget(save_news)
         self.news_result_label = self._wrap_label("", DIM, 11)
         news_panel.body.add_widget(self.news_result_label)
         page.add_widget(news_panel)
