@@ -378,6 +378,9 @@ class NeonInput(TextInput):
             self._rr_border = RoundedRectangle(radius=[dp(10)])
             Color(*INPUT_BG)
             self._rr_bg = RoundedRectangle(radius=[dp(9)])
+            # Возвращаем цвет текста после фоновых инструкций: состояние
+            # цвета canvas наследуется основной канвой TextInput.
+            Color(*self.foreground_color)
         self.bind(pos=self._update_bg, size=self._update_bg, focus=self._on_focus)
         self._update_bg()
 
