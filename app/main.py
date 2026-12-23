@@ -628,14 +628,21 @@ class TradeSphereApp:
 
     async def _ping_internet(self) -> bool:
         session = get_session()
-        try:
-            async with session.get(
-                "https://api.binance.com/api/v3/ping",
-                timeout=aiohttp.ClientTimeout(total=6),
-            ) as resp:
-                return resp.status == 200
-        except Exception:
-            return False
+        urls = (
+            "https://api.binance.com/api/v3/ping",
+            "https://api.bybit.com/v5/market/time",
+            "https://api.coingecko.com/api/v3/ping",
+        )
+        for url in urls:
+            try:
+                async with session.get(
+                    url, timeout=aiohttp.ClientTimeout(total=7),
+                ) as resp:
+                    if resp.status == 200:
+                        return True
+            except Exception:
+                continue
+        return False
 
     def _apply_status(self, ok: bool) -> None:
         color = GREEN if ok else RED

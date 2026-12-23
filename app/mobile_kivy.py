@@ -76,6 +76,26 @@ _load_env_file(Path(_data_env) / ".env")
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
+# На Android у OpenSSL может не быть системного хранилища CA —
+# явно указываем certifi (или встроенный cacert.pem из assets).
+try:
+    _ca_bundle = ""
+    try:
+        import certifi as _certifi
+        _ca_bundle = _certifi.where()
+    except Exception:
+        _ca_bundle = ""
+    if not _ca_bundle or not os.path.isfile(_ca_bundle):
+        _fallback_ca = _ROOT / "assets" / "cacert.pem"
+        if _fallback_ca.is_file():
+            _ca_bundle = str(_fallback_ca)
+    if _ca_bundle and os.path.isfile(_ca_bundle):
+        os.environ.setdefault("SSL_CERT_FILE", _ca_bundle)
+        os.environ.setdefault("REQUESTS_CA_BUNDLE", _ca_bundle)
+        os.environ.setdefault("CURL_CA_BUNDLE", _ca_bundle)
+except Exception:
+    pass
+
 if kivy_platform == "android":
     from app.mobile_http import install_requests_shim
     install_requests_shim()
@@ -954,14 +974,21 @@ class TradeSphereAndroidApp(App):
 
     async def _ping_internet(self) -> bool:
         session = get_session()
-        try:
-            async with session.get(
-                "https://api.binance.com/api/v3/ping",
-                timeout=aiohttp.ClientTimeout(total=6),
-            ) as resp:
-                return resp.status == 200
-        except Exception:
-            return False
+        urls = (
+            "https://api.binance.com/api/v3/ping",
+            "https://api.bybit.com/v5/market/time",
+            "https://api.coingecko.com/api/v3/ping",
+        )
+        for url in urls:
+            try:
+                async with session.get(
+                    url, timeout=aiohttp.ClientTimeout(total=7),
+                ) as resp:
+                    if resp.status == 200:
+                        return True
+            except Exception:
+                continue
+        return False
 
     def _apply_status(self, ok: bool) -> None:
         self.status_label.text = "ONLINE" if ok else "OFFLINE"

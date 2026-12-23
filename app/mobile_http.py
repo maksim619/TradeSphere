@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json as json_lib
-import ssl
 import sys
 import types
 import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
+
+from app.net_ssl import create_ssl_context
 
 
 class ClientError(Exception):
@@ -104,7 +105,7 @@ class _RequestContext:
         request = urllib.request.Request(
             url, data=body, headers=headers, method=self.method.upper(),
         )
-        context = ssl.create_default_context()
+        context = create_ssl_context()
         try:
             with urllib.request.urlopen(request, timeout=timeout, context=context) as resp:
                 content = resp.read()

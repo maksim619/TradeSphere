@@ -1,8 +1,9 @@
 # TradeSphere — извлечение текста и заголовка из веб-страниц
-import ssl
 import urllib.request
 
 from bs4 import BeautifulSoup
+
+from app.net_ssl import create_ssl_context
 
 MAX_LENGTH = 15000
 
@@ -18,7 +19,7 @@ def fetch_text_from_url(url: str) -> tuple[str, str]:
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     }
     request = urllib.request.Request(url, headers=headers)
-    context = ssl.create_default_context()
+    context = create_ssl_context()
     with urllib.request.urlopen(request, timeout=15, context=context) as resp:
         charset = resp.headers.get_content_charset() or "utf-8"
         raw = resp.read()

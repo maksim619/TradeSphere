@@ -4,11 +4,11 @@ package.name = tradesphere
 package.domain = org.tradesphere
 
 source.dir = .
-source.include_exts = py,png,jpg,jpeg,ico,txt,json,ttf,md
+source.include_exts = py,png,jpg,jpeg,ico,txt,json,ttf,md,pem
 source.exclude_dirs = .git,.venv,venv,build,dist,scripts,__pycache__,.pytest_cache,.idea,.vscode
 
 version = 0.9.5
-requirements = python3,sqlite3,kivy==2.3.2,python-dotenv,pillow,pypdf2,beautifulsoup4
+requirements = python3,sqlite3,kivy==2.3.2,python-dotenv,pillow,pypdf2,beautifulsoup4,certifi
 
 orientation = portrait
 fullscreen = 0
