@@ -22,10 +22,50 @@ COIN_NAME_MAP = {
     "sui": "sui",
     "pepe": "pepe",
     "shiba": "shiba-inu", "shib": "shiba-inu",
-    "bnb": "binancecoin",
-    "matic": "matic-network", "polygon": "matic-network",
-    "arbitrum": "arbitrum",
+    "bnb": "binancecoin", "binancecoin": "binancecoin",
+    "matic": "matic-network", "polygon": "polygon-ecosystem-token",
+    "arbitrum": "arbitrum", "arb": "arbitrum",
+    "optimism": "optimism", "op": "optimism",
+    "near": "near", "nearprotocol": "near",
+    "aptos": "aptos", "apt": "aptos",
+    "bch": "bitcoin-cash", "bitcoincash": "bitcoin-cash",
+    "xlm": "stellar", "stellar": "stellar",
+    "uni": "uniswap", "uniswap": "uniswap",
+    "atom": "cosmos", "cosmos": "cosmos",
+    "fil": "filecoin", "filecoin": "filecoin",
+    "etc": "ethereum-classic",
+    "algo": "algorand", "icp": "internet-computer",
+    "vet": "vechain", "aave": "aave", "mkr": "maker",
+    "inj": "injective-protocol", "sei": "sei-network",
+    "tia": "celestia", "stx": "blockstack",
+    "hbar": "hedera-hashgraph", "crv": "curve-dao-token",
+    "ldo": "lido-dao", "grt": "the-graph", "fet": "fetch-ai",
+    "wld": "worldcoin-wld", "rune": "thorchain",
+    "zec": "zcash", "dash": "dash", "egld": "elrond-erd-2",
+    "sand": "the-sandbox", "mana": "decentraland",
+    "bonk": "bonk", "wif": "dogwifcoin", "floki": "floki",
+    "bome": "book-of-meme",
 }
+
+
+async def _resolve_coin_id_async(query: str) -> str:
+    q = (query or "").strip()
+    resolved = _resolve_coin_id(q)
+    if resolved in set(COIN_NAME_MAP.values()):
+        return resolved
+    try:
+        data = await get_json(
+            "https://api.coingecko.com/api/v3/search",
+            params={"query": q}, timeout=10, retries=1,
+        )
+        coins = (data or {}).get("coins") or []
+        if coins:
+            coin_id = coins[0].get("id")
+            if coin_id:
+                return str(coin_id)
+    except Exception:
+        pass
+    return resolved
 
 
 def _resolve_coin_id(query: str) -> str:
@@ -37,44 +77,55 @@ def _resolve_coin_id(query: str) -> str:
 
 async def get_crypto_snapshot(coin_id: str = "bitcoin") -> str:
     """Краткий срез рынка для одной монеты."""
-    cid = _resolve_coin_id(coin_id)
-    url = f"https://api.coingecko.com/api/v3/coins/{cid}"
+    cid = await _resolve_coin_id_async(coin_id)
+    url = "https://api.coingecko.com/api/v3/coins/markets"
     params = {
-        "localization": "false",
-        "tickers": "false",
-        "community_data": "false",
-        "developer_data": "false",
+        "vs_currency": "usd",
+        "ids": cid,
         "sparkline": "false",
+        "price_change_percentage": "24h,7d",
     }
-    data = await get_json(url, params=params)
-    if not data:
-        return f"[CoinGecko: {coin_id} не найден]"
     try:
-        m = data.get("market_data", {})
-        name = data.get("name", coin_id)
-        symbol = (data.get("symbol") or "").upper()
-        price = (m.get("current_price") or {}).get("usd", 0)
-        vol = (m.get("total_volume") or {}).get("usd", 0)
-        change = m.get("price_change_percentage_24h", 0) or 0
-        mc = (m.get("market_cap") or {}).get("usd", 0)
-        rank = data.get("market_cap_rank", "N/A")
-        result_parts = [
-            f"[COIN: {name} ({symbol})]",
-            f"Price: ${price:,.2f} | Vol 24h: ${vol:,.2f}",
-            f"24h Change: {change:.2f}% | MCap Rank: #{rank}",
-        ]
-        if isinstance(mc, (int, float)) and mc:
-            result_parts.append(f"Market Cap: ${mc:,.2f}")
-        return "\n".join(result_parts)
+        data = await asyncio.wait_for(
+            get_json(url, params=params, timeout=12, retries=2), timeout=14,
+        )
     except Exception:
-        return f"[CoinGecko: ошибка обработки {coin_id}]"
+        data = None
+    if isinstance(data, list) and data:
+        try:
+            c = data[0]
+            name = c.get("name", coin_id)
+            symbol = (c.get("symbol") or "").upper()
+            price = c.get("current_price") or 0
+            vol = c.get("total_volume") or 0
+            change = c.get("price_change_percentage_24h") or 0
+            ch7 = (
+                c.get("price_change_percentage_7d_in_currency")
+                or c.get("price_change_percentage_7d")
+                or 0
+            )
+            mc = c.get("market_cap") or 0
+            rank = c.get("market_cap_rank", "N/A")
+            result_parts = [
+                f"[COIN: {name} ({symbol})]",
+                f"Price: ${price:,.2f} | Vol 24h: ${vol:,.2f}",
+                f"24h Change: {change:.2f}% | 7d Change: {ch7:.2f}% | MCap Rank: #{rank}",
+            ]
+            if isinstance(mc, (int, float)) and mc:
+                result_parts.append(f"Market Cap: ${mc:,.2f}")
+            return "\n".join(result_parts)
+        except Exception:
+            pass
+    return f"[CoinGecko: {coin_id} не найден]"
 
 
 async def get_multi_coins(coin_ids: list[str]) -> str:
     """Снимок нескольких монет за один запрос."""
     if not coin_ids:
         return ""
-    resolved = [_resolve_coin_id(c) for c in coin_ids]
+    resolved = list(await asyncio.gather(*[
+        _resolve_coin_id_async(c) for c in coin_ids
+    ]))
     url = "https://api.coingecko.com/api/v3/coins/markets"
     params = {
         "vs_currency": "usd",
@@ -83,7 +134,12 @@ async def get_multi_coins(coin_ids: list[str]) -> str:
         "sparkline": "false",
         "price_change_percentage": "24h,7d",
     }
-    data = await get_json(url, params=params)
+    try:
+        data = await asyncio.wait_for(
+            get_json(url, params=params, timeout=12, retries=2), timeout=14,
+        )
+    except Exception:
+        data = None
     if not data:
         return ""
     parts = ["[MULTI COIN SNAPSHOT]"]
