@@ -22,7 +22,13 @@ from app.prompts import (
 )
 from app.ai.openrouter import call_ai_json
 from app.market.news import search_news
-from app.market.coingecko import get_crypto_snapshot, get_trending, get_multi_coins, get_top_coins
+from app.market.coingecko import (
+    get_crypto_snapshot,
+    get_multi_coins,
+    get_nft_snapshot,
+    get_top_coins,
+    get_trending,
+)
 from app.market.market_context import get_market_snapshot
 from app.market.web_reader import fetch_text_from_url
 from app.market.pdf_reader import extract_text_from_pdf
@@ -183,30 +189,9 @@ def _lang_hint() -> str:
 
 
 async def _fetch_yfinance_candles(ticker: str, timeframe: str) -> list[dict]:
-    """Загружает свечи через yfinance (для forex/stocks/commodities)."""
-    import yfinance as yf
-
-    interval = YF_INTERVAL_MAP.get(timeframe, "1h")
-    period = YF_PERIOD_MAP.get(timeframe, "60d")
-
-    def _fetch():
-        t = yf.Ticker(ticker)
-        hist = t.history(period=period, interval=interval)
-        if hist.empty:
-            return []
-        candles = []
-        for idx, row in hist.iterrows():
-            candles.append({
-                "time": int(idx.timestamp() * 1000),
-                "open": float(row["Open"]),
-                "high": float(row["High"]),
-                "low": float(row["Low"]),
-                "close": float(row["Close"]),
-                "volume": float(row.get("Volume", 0)),
-            })
-        return candles[-100:]
-
-    return await asyncio.to_thread(_fetch)
+    """Загружает свечи Yahoo Finance по HTTP (без yfinance/pandas)."""
+    from app.market.yahoo import fetch_yahoo_candles
+    return await fetch_yahoo_candles(ticker, timeframe)
 
 
 async def _fetch_multi_exchange_candles(symbol: str, timeframe: str) -> tuple[list[dict], list[str]]:
@@ -518,7 +503,25 @@ async def analyze_chart(raw: bytes, timeframe: str = "Авто", exchange: str =
 
 async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m",
                      exchange: str = "auto") -> dict:
-    symbol_name = symbol.upper()
+    raw_symbol = str(symbol or "").strip()
+    pairs_map = ASSET_CATEGORIES.get(category, {}).get("pairs", {})
+    # Ищем актив без учёта регистра (в сырье/акциях ключи вида «Золото»,
+    # «Apple Inc. (AAPL)», а пользователь/интерфейс может передать иначе).
+    symbol_name = raw_symbol
+    if symbol_name not in pairs_map:
+        folded = raw_symbol.casefold()
+        symbol_name = next(
+            (key for key in pairs_map if key.casefold() == folded),
+            "",
+        )
+    if not symbol_name:
+        symbol_name = next(
+            (key for key in pairs_map if key.upper() == raw_symbol.upper()),
+            "",
+        )
+    if not symbol_name:
+        raise ValueError(f"Неизвестный актив: {raw_symbol}")
+
     cache_key = hashlib.sha256(
         f"{category}|{symbol_name}|{timeframe}|{exchange}".lower().encode("utf-8")
     ).hexdigest()
@@ -526,11 +529,10 @@ async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m
     if cached is not None:
         return cached
 
-    pairs_map = ASSET_CATEGORIES.get(category, {}).get("pairs", {})
     yf_ticker = pairs_map.get(symbol_name)
     is_crypto = category == "crypto"
     if not yf_ticker:
-        raise ValueError(f"Неизвестный актив: {symbol_name}")
+        raise ValueError(f"Неизвестный актив: {raw_symbol}")
 
     active_exchanges: list[str] = []
     clean_symbol = symbol_name.split("/")[0].split("-")[0].strip().upper()
@@ -586,7 +588,10 @@ async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m
     if "error" in indicator_data:
         raise ValueError(f"Ошибка расчёта индикаторов: {indicator_data['error']}")
 
-    display_name = symbol_name if "/" in symbol_name else f"{symbol_name}/USDT"
+    if is_crypto:
+        display_name = symbol_name if "/" in symbol_name else f"{symbol_name}/USDT"
+    else:
+        display_name = symbol_name
     full_report = format_indicators_report(indicator_data)
     user_text = _build_signal_user_text(
         display_name, timeframe, candles, indicator_data, category,
@@ -653,9 +658,18 @@ async def get_recommend(category: str = "crypto", query: str = "") -> dict:
             return ""
 
     async def _snapshot() -> str:
-        if category != "crypto":
-            return ""
         try:
+            if category == "nft":
+                try:
+                    return await asyncio.wait_for(get_nft_snapshot(10), timeout=14)
+                except Exception:
+                    return ""
+            if category == "stocks":
+                from app.market.yahoo import get_stocks_snapshot
+                parts = [await get_stocks_snapshot(), await get_market_snapshot()]
+                return "\n".join(p for p in parts if p)
+            if category != "crypto":
+                return ""
             if query_sanitized:
                 coin_ids = [c.strip() for c in query_sanitized.replace(",", " ").split() if c.strip()]
                 if len(coin_ids) > 1:

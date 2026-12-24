@@ -176,6 +176,8 @@ EN: dict[str, str] = {
     "Vision-модель (скриншоты)": "Vision model (screenshots)",
     "API-ключ": "API key",
     "ВСТАВИТЬ": "PASTE",
+    "ПРОБЕЛ": "SPACE",
+    "СКРЫТЬ": "HIDE",
     "Base URL (необязательно)": "Base URL (optional)",
     "Удалить сохранённый ключ": "Delete saved key",
     "СОХРАНИТЬ НАСТРОЙКИ": "SAVE SETTINGS",

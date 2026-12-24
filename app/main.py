@@ -633,16 +633,39 @@ class TradeSphereApp:
             "https://api.bybit.com/v5/market/time",
             "https://api.coingecko.com/api/v3/ping",
         )
-        for url in urls:
+
+        async def _one(url: str) -> bool:
             try:
                 async with session.get(
                     url, timeout=aiohttp.ClientTimeout(total=7),
                 ) as resp:
-                    if resp.status == 200:
-                        return True
+                    return resp.status == 200
             except Exception:
-                continue
-        return False
+                return False
+
+        tasks = [asyncio.create_task(_one(url)) for url in urls]
+        try:
+            done, pending = await asyncio.wait(
+                tasks, timeout=7.5, return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in done:
+                try:
+                    if task.result():
+                        return True
+                except Exception:
+                    pass
+            for task in pending:
+                try:
+                    result = await asyncio.wait_for(asyncio.shield(task), timeout=2.0)
+                    if result:
+                        return True
+                except Exception:
+                    continue
+            return False
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
 
     def _apply_status(self, ok: bool) -> None:
         color = GREEN if ok else RED

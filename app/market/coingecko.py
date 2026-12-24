@@ -2,6 +2,8 @@
 # CoinGecko API — рыночные данные (через общий HTTP клиент)
 # ═══════════════════════════════════════════════════════════════
 
+import asyncio
+
 from app.ai.http_client import get_json
 
 COIN_NAME_MAP = {
@@ -130,6 +132,73 @@ async def get_top_coins(n: int = 20) -> str:
         )
         parts.append(f"{name} ({symbol}): ${price:,.2f} | 24h: {ch24:+.1f}% | 7d: {ch7d:+.1f}%")
     return "\n".join(parts)
+
+
+async def get_nft_snapshot(limit: int = 10) -> str:
+    """Топ NFT-коллекций по капитализации с ценой пола и объёмом."""
+    url = "https://api.coingecko.com/api/v3/nfts/list"
+    params = {
+        "order": "market_cap_usd_desc",
+        "per_page": limit,
+        "page": 1,
+    }
+    try:
+        data = await asyncio.wait_for(
+            get_json(url, params=params, timeout=8, retries=2), timeout=9,
+        )
+    except Exception:
+        data = None
+    if not isinstance(data, list) or not data:
+        return ""
+    ids = [str(item.get("id")) for item in data if item.get("id")][:4]
+
+    async def _detail(nft_id: str) -> str | None:
+        try:
+            info = await get_json(
+                f"https://api.coingecko.com/api/v3/nfts/{nft_id}",
+                timeout=6, retries=1,
+            )
+            if not isinstance(info, dict):
+                return None
+            name = info.get("name") or nft_id
+            symbol = (info.get("symbol") or "").upper()
+            floor = info.get("floor_price")
+            floor_cur = (info.get("native_currency") or "ETH").upper()
+            market_cap = info.get("market_cap_usd")
+            volume = info.get("volume_24h_usd")
+            change = info.get("floor_price_24h_percentage_change")
+            if change is None:
+                change = info.get("floor_price_in_usd_24h_percentage_change")
+            parts = [f"{name} ({symbol})"]
+            if floor is not None:
+                parts.append(f"floor {floor} {floor_cur}")
+            if market_cap is not None:
+                parts.append(f"mcap ${market_cap:,.0f}")
+            if volume is not None:
+                parts.append(f"vol24h ${volume:,.0f}")
+            if change is not None:
+                parts.append(f"24h {float(change):+.1f}%")
+            return " | ".join(parts)
+        except Exception:
+            return None
+
+    rows: list[str] = []
+    try:
+        details = await asyncio.wait_for(
+            asyncio.gather(*[_detail(nft_id) for nft_id in ids]), timeout=10,
+        )
+        rows = [row for row in details if row]
+    except Exception:
+        rows = []
+    if not rows:
+        rows = [
+            f"{item.get('name', '?')} ({item.get('symbol', '?')})"
+            for item in data[:limit]
+            if item.get("name")
+        ]
+    if not rows:
+        return ""
+    return "[NFT MARKET SNAPSHOT]\n" + "\n".join(rows)
 
 
 async def get_trending() -> str:
