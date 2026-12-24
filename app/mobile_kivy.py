@@ -1537,23 +1537,6 @@ class TradeSphereAndroidApp(App):
             return
         if not self._require_ai():
             return
-        cfg = ai_providers.get_ai_config()
-        vision_model = (cfg.get("vision_model") or "").strip()
-        if cfg.get("provider") == "deepseek" and (
-            not vision_model or vision_model.startswith("deepseek")
-        ):
-            self._popup_message(
-                "TradeSphere",
-                "DeepSeek не читает изображения. Откройте НАСТРОЙКИ и выберите "
-                "OpenAI, Claude, Gemini, OpenRouter, Groq, xAI или Mistral.",
-            )
-            self._set_result(
-                self.analysis_result,
-                "ОШИБКА: DeepSeek не принимает изображения — выберите "
-                "vision-совместимую нейросеть в НАСТРОЙКАХ.",
-            )
-            self._switch_page("settings")
-            return
         try:
             raw = Path(self._image_path).read_bytes()
         except OSError as exc:

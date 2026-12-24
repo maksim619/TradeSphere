@@ -122,18 +122,6 @@ def _require_configured(config: dict) -> None:
         )
 
 
-def _require_vision(config: dict) -> None:
-    """Проверка, что выбранная модель умеет читать изображения."""
-    if config.get("provider") == "deepseek":
-        model = (config.get("vision_model") or config.get("model") or "").strip()
-        if not model or model.startswith("deepseek"):
-            raise AIClientError(
-                "DeepSeek не читает изображения. Откройте «НАСТРОЙКИ», выберите "
-                "провайдера с vision-моделью (OpenAI, Claude, Gemini, OpenRouter, "
-                "Groq, xAI, Mistral) или укажите vision-модель отдельно."
-            )
-
-
 async def _with_retries(label: str, fn, retries: int = MAX_RETRIES) -> str:
     last_error = ""
     max_attempts = max(1, retries)
@@ -362,8 +350,6 @@ async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes
     """Главный вызов AI через выбранную в настройках нейросеть."""
     config = ai_providers.get_ai_config()
     _require_configured(config)
-    if image_bytes:
-        _require_vision(config)
     api = config.get("api") or "openai"
     timeout = 300 if (image_bytes or max_tokens >= 2000) else 180
 

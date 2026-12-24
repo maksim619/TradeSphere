@@ -911,34 +911,6 @@ class TradeSphereApp:
             )
             self._switch_page("settings")
             return
-        vision_model = (cfg.get("vision_model") or "").strip()
-        if cfg.get("provider") == "deepseek" and (
-            not vision_model or vision_model.startswith("deepseek")
-        ):
-            msg = (
-                "DeepSeek не читает изображения. Для анализа скриншотов выберите "
-                "провайдера с vision-моделью: OpenAI, Claude, Gemini, OpenRouter, "
-                "Groq, xAI или Mistral. Открыть НАСТРОЙКИ сейчас?"
-            )
-            self.analysis_status.configure(
-                text=self._loc(
-                    "Анализ не запущен: DeepSeek не читает изображения — выберите "
-                    "vision-совместимую нейросеть в НАСТРОЙКАХ"
-                ),
-                fg=RED,
-            )
-            self._set_text(
-                self.analysis_result,
-                self._loc(
-                    "ОШИБКА: выбран DeepSeek — он не принимает изображения. "
-                    "Откройте НАСТРОЙКИ → НЕЙРОСЕТЬ (AI), выберите OpenAI / Claude / "
-                    "Gemini / OpenRouter / Groq / xAI / Mistral (Vision-модель "
-                    "подставится автоматически), сохраните и повторите анализ."
-                ),
-            )
-            if self._ask("TradeSphere", msg):
-                self._switch_page("settings")
-            return
         try:
             raw = Path(self._image_path).read_bytes()
         except OSError as exc:

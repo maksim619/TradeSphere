@@ -40,6 +40,10 @@ PROVIDERS: list[dict] = [
         "key_hint": "sk-...",
         "models": [
             _m("deepseek-flash"),
+            _m("deepseek-v4.1-flash-1214", vision=True),
+            _m("deepseek-v4.1-flash", vision=True),
+            _m("deepseek-v4-flash-1214", vision=True),
+            _m("deepseek-v4-flash", vision=True),
             _m("deepseek-chat"),
             _m("deepseek-reasoner"),
         ],
@@ -107,6 +111,7 @@ PROVIDERS: list[dict] = [
             _m("openai/gpt-4o", vision=True),
             _m("anthropic/claude-sonnet-4", vision=True),
             _m("google/gemini-2.5-flash", vision=True),
+            _m("deepseek/deepseek-v4.1-flash-1214", vision=True),
             _m("deepseek/deepseek-chat"),
             _m("meta-llama/llama-3.3-70b-instruct"),
             _m("qwen/qwen-2.5-72b-instruct"),
@@ -503,13 +508,19 @@ def get_ai_config() -> dict:
         model = _default_model(provider)
 
     vision_model = _setting("vision_model")
-    if not vision_model:
-        if provider["id"] == DEFAULT_PROVIDER:
+    if provider["id"] == "deepseek":
+        # DeepSeek V4.1 Flash умеет читать изображения; для старых
+        # текстовых моделей автоматически подставляем vision-модель.
+        text_only = {
+            "", model, "deepseek-flash", "deepseek-chat", "deepseek-reasoner",
+        }
+        if vision_model in text_only:
             vision_model = (
-                os.getenv("DEEPSEEK_VISION_MODEL", "").strip() or model
+                os.getenv("DEEPSEEK_VISION_MODEL", "").strip()
+                or "deepseek-v4.1-flash-1214"
             )
-        else:
-            vision_model = os.getenv("AI_VISION_MODEL", "").strip() or model
+    elif not vision_model:
+        vision_model = os.getenv("AI_VISION_MODEL", "").strip() or model
 
     configured = bool(api_key) or not provider.get("key_required", True)
     configured = configured and bool(base_url) and bool(model)
