@@ -391,8 +391,8 @@ class NeonInput(TextInput):
         # Kivy по умолчанию ставит input_type='null' — на Android в этом
         # режиме системная экранная клавиатура не открывается.
         kwargs.setdefault("input_type", "text")
-        kwargs.setdefault("keyboard_suggestions", False)
-        kwargs.setdefault("unfocus_on_touch", False)
+        is_password = bool(kwargs.get("password", False))
+        kwargs.setdefault("keyboard_suggestions", not is_password)
         super().__init__(
             background_normal="", background_active="", background_color=(0, 0, 0, 0),
             foreground_color=TEXT, cursor_color=GREEN, hint_text_color=DIM,
@@ -406,36 +406,22 @@ class NeonInput(TextInput):
             # Возвращаем цвет текста после фоновых инструкций: состояние
             # цвета canvas наследуется основной канвой TextInput.
             Color(*self.foreground_color)
-        self.bind(pos=self._update_bg, size=self._update_bg, focus=self._on_focus)
+        self.bind(pos=self._update_bg, size=self._update_bg, focus=self._on_neon_focus)
         self._update_bg()
 
-    def _notify_keyboard(self):
-        try:
-            app = App.get_running_app()
-            if app is not None and hasattr(app, "_show_inapp_keyboard"):
-                app._show_inapp_keyboard(self)
-        except Exception:
-            pass
-
-    def _on_focus(self, _inst, focused):
+    def _on_neon_focus(self, _inst, focused):
+        # Важно: не переопределяем FocusBehavior._on_focus — иначе Kivy
+        # не вызывает _bind_keyboard и нативная клавиатура не открывается.
         self._border_color_instr.rgba = GREEN_DIM if focused else BORDER
         self._update_bg()
-        if focused:
-            self._notify_keyboard()
 
     def on_touch_down(self, touch):
         if self.disabled or not self.collide_point(*touch.pos):
             return super().on_touch_down(touch)
-        handled = super().on_touch_down(touch)
+        result = super().on_touch_down(touch)
         if not self.focus:
             self.focus = True
-        self._notify_keyboard()
-        try:
-            if self.keyboard_mode == "managed":
-                self.show_keyboard()
-        except Exception:
-            pass
-        return handled or True
+        return result
 
     def _update_bg(self, *_args):
         x, y = self.pos
@@ -482,105 +468,6 @@ class DarkSpinner(Spinner):
 class DarkCheckBox(CheckBox):
     def __init__(self, **kwargs):
         super().__init__(color=GREEN, **kwargs)
-
-
-class KeyButton(Button):
-    def __init__(self, text="", primary=False, **kwargs):
-        kwargs.setdefault("size_hint_y", None)
-        kwargs.setdefault("height", dp(40))
-        self._primary = primary
-        super().__init__(
-            text=text, color=GREEN if primary else TEXT,
-            background_normal="", background_down="", background_color=GREEN_DARK if primary else PANEL,
-            bold=True, font_size=sp(12), **kwargs,
-        )
-        self.bind(state=self._on_state)
-
-    def _on_state(self, *_args):
-        self.background_color = (0.04, 0.24, 0.10, 1) if self.state == "down" else (
-            GREEN_DARK if self._primary else PANEL
-        )
-
-
-class InAppKeyboard(BoxLayout):
-    """Встроенная экранная клавиатура (страховка, если Android IME не открылся)."""
-
-    def __init__(self, app, **kwargs):
-        super().__init__(
-            orientation="vertical", size_hint_y=None, height=dp(286),
-            padding=[dp(4), dp(6), dp(4), dp(8)], spacing=dp(5), **kwargs,
-        )
-        self.app = app
-        self.lang = "en"
-        self.shift = False
-        with self.canvas.before:
-            Color(*PANEL_2)
-            self._bg = Rectangle(pos=self.pos, size=self.size)
-            Color(*BORDER)
-            self._line = Line(points=[0, 0, 0, 0], width=1.2)
-        self.bind(pos=self._redraw, size=self._redraw)
-        self.rows = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(5))
-        self.rows.bind(minimum_height=self.rows.setter("height"))
-        self.add_widget(self.rows)
-        self.rebuild()
-
-    def _redraw(self, *_args):
-        self._bg.pos = self.pos
-        self._bg.size = self.size
-        self._line.points = [self.x, self.top, self.right, self.top]
-
-    def _letters(self):
-        en = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        ru = ["йцукенгшщзх", "фывапролджэ", "ячсмитьбю"]
-        rows = ru if self.lang == "ru" else en
-        if self.shift:
-            rows = [r.upper() for r in rows]
-        return rows
-
-    def rebuild(self):
-        self.rows.clear_widgets()
-        letters = self._letters()
-        rows_spec = [
-            [("char", ch, 1) for ch in "1234567890"],
-            [("char", ch, 1) for ch in letters[0]],
-            [("char", ch, 1) for ch in letters[1]],
-            [("shift", "SHIFT", 1.6)] + [("char", ch, 1) for ch in letters[2]] + [("back", "DEL", 1.6)],
-            [("char", ch, 1) for ch in ("_", "-", ".", "/", ":", "@")] + [("space", self.app._loc("ПРОБЕЛ"), 2.2)],
-            [
-                ("lang", "EN" if self.lang == "ru" else "RU", 1.2),
-                ("paste", self.app._loc("ВСТАВИТЬ"), 2.0),
-                ("hide", self.app._loc("СКРЫТЬ"), 1.4),
-            ],
-        ]
-        for spec in rows_spec:
-            row = BoxLayout(orientation="horizontal", size_hint_y=None, height=dp(40), spacing=dp(4))
-            for action, label, weight in spec:
-                btn = KeyButton(
-                    text=label, primary=(action in ("paste", "hide")),
-                    size_hint_x=weight,
-                )
-                btn.font_size = sp(11) if len(str(label)) > 2 else sp(13)
-                btn.bind(on_release=lambda _b, a=action, l=label: self._press(a, l))
-                row.add_widget(btn)
-            self.rows.add_widget(row)
-
-    def _press(self, action, label):
-        if action == "char":
-            self.app._keyboard_insert(str(label))
-        elif action == "space":
-            self.app._keyboard_insert(" ")
-        elif action == "back":
-            self.app._keyboard_backspace()
-        elif action == "shift":
-            self.shift = not self.shift
-            self.rebuild()
-        elif action == "lang":
-            self.lang = "ru" if self.lang == "en" else "en"
-            self.rebuild()
-        elif action == "paste":
-            self.app._keyboard_paste()
-        elif action == "hide":
-            self.app._hide_inapp_keyboard(blur=True)
 
 
 class MenuIconButton(Button):
@@ -725,7 +612,9 @@ class TradeSphereAndroidApp(App):
     def build(self):
         Window.clearcolor = BG
         try:
-            Window.softinput_mode = "below_target"
+            # Нативная клавиатура Android: панорамирование, чтобы поле
+            # оставалось видимым; закрывается кнопкой «Назад» или тапом мимо.
+            Window.softinput_mode = "pan"
         except Exception:
             pass
         try:
@@ -753,12 +642,6 @@ class TradeSphereAndroidApp(App):
         self._knowledge_cache: list[dict] = []
         self._image_path: str | None = None
         self._logo_texture = None
-        self._keyboard_target = None
-        self._inapp_keyboard = None
-        try:
-            Window.bind(keyboard_height=self._on_native_keyboard_height)
-        except Exception:
-            pass
 
         self.container = FloatLayout()
         self.menu_open = False
@@ -787,8 +670,6 @@ class TradeSphereAndroidApp(App):
         self._page_inners = []
         self.current_page = "chart"
         self.menu_open = False
-        self._keyboard_target = None
-        self._inapp_keyboard = None
         self.exchange_labels = {
             self._loc(v["label"]): k for k, v in core.EXCHANGE_PROFILES.items()
         }
@@ -1094,87 +975,9 @@ class TradeSphereAndroidApp(App):
         self._switch_page(key)
         self._close_menu()
 
-    # ─── Встроенная экранная клавиатура ─────────────────────
-    def _on_native_keyboard_height(self, _window=None, height=0) -> None:
-        try:
-            if int(height or 0) > 0 and self._inapp_keyboard is not None:
-                if self._inapp_keyboard in getattr(self, "root", []).children:
-                    self.root.remove_widget(self._inapp_keyboard)
-        except Exception:
-            pass
-
-    def _show_inapp_keyboard(self, target) -> None:
-        self._keyboard_target = target
-        Clock.schedule_once(lambda _dt: self._maybe_show_inapp_keyboard(target), 0.45)
-
-    def _maybe_show_inapp_keyboard(self, target) -> None:
-        if self._keyboard_target is not target:
-            return
-        try:
-            if int(getattr(Window, "keyboard_height", 0) or 0) > 0:
-                return
-        except Exception:
-            pass
-        try:
-            if self._inapp_keyboard is None:
-                self._inapp_keyboard = InAppKeyboard(self)
-            if self._inapp_keyboard not in self.root.children:
-                self.root.add_widget(self._inapp_keyboard)
-        except Exception:
-            pass
-
-    def _hide_inapp_keyboard(self, blur: bool = False) -> None:
-        try:
-            if self._inapp_keyboard is not None and self._inapp_keyboard in self.root.children:
-                self.root.remove_widget(self._inapp_keyboard)
-        except Exception:
-            pass
-        if blur and self._keyboard_target is not None:
-            try:
-                self._keyboard_target.focus = False
-            except Exception:
-                pass
-            self._keyboard_target = None
-
-    def _keyboard_insert(self, text: str) -> None:
-        target = self._keyboard_target
-        if target is None:
-            return
-        try:
-            target.insert_text(text)
-            target.focus = True
-        except Exception:
-            pass
-
-    def _keyboard_backspace(self) -> None:
-        target = self._keyboard_target
-        if target is None:
-            return
-        try:
-            target.do_backspace()
-            target.focus = True
-        except Exception:
-            pass
-
-    def _keyboard_paste(self) -> None:
-        target = self._keyboard_target
-        if target is None:
-            return
-        raw = self._read_clipboard_text()
-        if not raw:
-            return
-        clean = " ".join(raw.split()) if not getattr(target, "multiline", False) else raw
-        try:
-            target.insert_text(clean)
-            target.focus = True
-        except Exception:
-            pass
-
     def _switch_page(self, key: str) -> None:
         if key not in self.pages:
             return
-        if hasattr(self, "_inapp_keyboard"):
-            self._hide_inapp_keyboard(blur=True)
         self.current_page = key
         self.page_container.clear_widgets()
         self.page_container.add_widget(self.pages[key])
