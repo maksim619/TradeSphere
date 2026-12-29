@@ -5,7 +5,7 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-13
+    runs-on: macos-latest
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -17,9 +17,10 @@ jobs:
 
       - name: Install system dependencies
         run: |
-          brew install autoconf automake libtool pkg-config cmake
-          python -m pip install --upgrade pip
-          pip install cython kivy-ios
+          brew install libjpeg autoconf automake libtool pkg-config cmake
+          brew link libtool || true
+          python -m pip install --upgrade pip wheel
+          pip install cython==0.29.36 kivy-ios
 
       - name: Build Kivy iOS toolchain (arm64)
         run: |
@@ -38,6 +39,29 @@ jobs:
           cp -R app assets ios_src/
           toolchain create TradeSphere ios_src
           ls -la TradeSphere-ios
+          python - <<'PY'
+          from pathlib import Path
+          import plistlib
+          plists = set(Path("TradeSphere-ios").glob("*-Info.plist"))
+          plists.update(Path("TradeSphere-ios").rglob("*-Info.plist"))
+          if not plists:
+              raise SystemExit("Info.plist not found in TradeSphere-ios")
+          for plist_path in sorted(plists):
+              with plist_path.open("rb") as fh:
+                  data = plistlib.load(fh)
+              data["UIFileSharingEnabled"] = True
+              data["LSSupportsOpeningDocumentsInPlace"] = True
+              data["UISupportedInterfaceOrientations"] = [
+                  "UIInterfaceOrientationPortrait",
+              ]
+              data["UISupportedInterfaceOrientations~ipad"] = [
+                  "UIInterfaceOrientationPortrait",
+                  "UIInterfaceOrientationPortraitUpsideDown",
+              ]
+              with plist_path.open("wb") as fh:
+                  plistlib.dump(data, fh)
+              print("Patched", plist_path)
+          PY
 
       - name: Build unsigned IPA
         run: |
@@ -46,7 +70,8 @@ jobs:
           xcodebuild -list -project "$PROJ"
           SCHEME=$(xcodebuild -list -project "$PROJ" | awk '/Schemes:/{f=1;next} f&&NF{print $1;exit}')
           echo "Scheme: $SCHEME"
-          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Debug -sdk iphoneos \
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration Debug \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
           APP=$(find build/Build/Products/Debug-iphoneos -maxdepth 1 -name "*.app" -type d | head -n 1)

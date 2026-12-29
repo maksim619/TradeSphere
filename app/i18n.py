@@ -24,12 +24,24 @@ EN: dict[str, str] = {
     "⚙  НАСТРОЙКИ": "⚙  SETTINGS",
     "❓  ПОМОЩЬ": "❓  HELP",
     "  AI-ТЕРМИНАЛ": "  AI TERMINAL",
+    "AI-ТЕРМИНАЛ": "AI TERMINAL",
     "РАЗДЕЛЫ": "SECTIONS",
     "ПОДКЛЮЧЕНИЕ...": "CONNECTING...",
     "AI не настроен — откройте «Настройки»": "AI is not configured — open Settings",
     "AI не настроен": "AI is not configured",
     " · подключено": " · connected",
     " · ошибка подключения": " · connection error",
+    # Мобильное меню (подписи без эмодзи)
+    "АНАЛИЗ": "ANALYSIS",
+    "СРАВНЕНИЕ": "COMPARE",
+    "СИГНАЛЫ": "SIGNALS",
+    "ПРОГНОЗ": "FORECAST",
+    "КОНСУЛЬТАНТ": "CONSULTANT",
+    "ЗНАНИЯ": "KNOWLEDGE",
+    "КАЛЬКУЛЯТОР": "CALCULATOR",
+    "НАСТРОЙКИ": "SETTINGS",
+    "ПОМОЩЬ": "HELP",
+    "Ошибка базы данных": "Database error",
     # Панели
     "> АНАЛИЗ ГРАФИКА": "> CHART ANALYSIS",
     "> РЕЗУЛЬТАТ": "> RESULT",
@@ -66,6 +78,21 @@ EN: dict[str, str] = {
         "PNG · JPG · WEBP · BMP  or  Ctrl+V to paste from clipboard",
     "ВСТАВИТЬ СКРИНШОТ": "PASTE SCREENSHOT",
     "ВЫБРАТЬ ИЗ ГАЛЕРЕИ": "PICK FROM GALLERY",
+    "ВЫБРАТЬ СКРИНШОТ": "SELECT SCREENSHOT",
+    "ВЫБРАТЬ": "SELECT",
+    "ОТМЕНА": "CANCEL",
+    "ЗАПУСТИТЬ АНАЛИЗ": "RUN ANALYSIS",
+    "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ": "TAP TO SELECT A SCREENSHOT",
+    "(PNG, JPG, WEBP, BMP — до 30 МБ)": "(PNG, JPG, WEBP, BMP — up to 30 MB)",
+    "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n(PNG, JPG, WEBP, BMP — до 30 МБ)":
+        "TAP TO SELECT A SCREENSHOT\n(PNG, JPG, WEBP, BMP — up to 30 MB)",
+    "Пожелания (тикер и стиль)": "Preferences (ticker and style)",
+    "BTC скальпинг, EURUSD H1...": "BTC scalping, EURUSD H1...",
+    "Поддерживаются PNG, JPG, WEBP, BMP.": "Supported: PNG, JPG, WEBP, BMP.",
+    "пустой файл": "empty file",
+    "файл больше 30 МБ": "file larger than 30 MB",
+    "В буфере обмена нет изображения. Скопируйте скриншот или выберите его из галереи.":
+        "Clipboard has no image. Copy a screenshot or pick one from the gallery.",
     "Скриншот не выбран": "No screenshot selected",
     "Анализ уже выполняется. Дождитесь результата.":
         "Analysis is already running. Please wait for the result.",
@@ -135,10 +162,13 @@ EN: dict[str, str] = {
     "Выберите категорию и задайте вопрос или перечислите активы. Пример: «ETH, SOL, AVAX».":
         "Choose a category and ask a question or list assets. Example: “ETH, SOL, AVAX”.",
     "Запрос": "Query",
+    "ETH, SOL, AVAX или вопрос...": "ETH, SOL, AVAX or a question...",
     "▶  ПОЛУЧИТЬ ПРОГНОЗ": "▶  GET FORECAST",
     "▸ Собираю рыночные данные и запрашиваю прогноз у AI...": "▸ Collecting market data and asking AI for a forecast...",
     # Консультант
     "Ваш вопрос": "Your question",
+    "Вопрос по теханализу, стратегии или риск-менеджменту...":
+        "Question about technical analysis, strategy or risk management...",
     "▶  СПРОСИТЬ": "▶  ASK",
     "▸ AI готовит ответ...": "▸ AI is preparing an answer...",
     "Введите вопрос": "Enter a question",
@@ -157,6 +187,7 @@ EN: dict[str, str] = {
     "Выберите источник в списке": "Select a source in the list",
     "Очистить всю базу знаний?": "Clear the entire knowledge base?",
     "Без названия": "Untitled",
+    "База знаний пуста.": "Knowledge base is empty.",
     # Калькулятор
     "Депозит, $": "Deposit, $",
     "Риск на сделку, %": "Risk per trade, %",
@@ -177,12 +208,26 @@ EN: dict[str, str] = {
         "For LONG: stop-loss below entry, take-profit above entry.",
     "Для SHORT: стоп-лосс выше входа, тейк-профит ниже входа.":
         "For SHORT: stop-loss above entry, take-profit below entry.",
+    "ОШИБКА: заполните все поля числами.": "ERROR: fill in all fields with numbers.",
+    "ОШИБКА: все значения должны быть положительными.":
+        "ERROR: all values must be positive.",
+    "ОШИБКА: для LONG стоп ниже входа, тейк выше входа.":
+        "ERROR: for LONG stop is below entry, take-profit is above entry.",
+    "ОШИБКА: для SHORT стоп выше входа, тейк ниже входа.":
+        "ERROR: for SHORT stop is above entry, take-profit is below entry.",
     # Настройки AI
     "Язык интерфейса": "Interface language",
     "Выберите нейросеть, введите API-ключ и модель — программа сама подключится к интернету и будет использовать выбранный AI.":
         "Choose an AI provider, paste your API key and model — the app connects to the internet automatically and uses the selected AI.",
     "Нейросеть / провайдер": "AI provider",
     "Модель": "Model",
+    "Модель (можно ввести вручную)": "Model (or type manually)",
+    "модель": "model",
+    "Отдельный раздел и API-ключ только для анализа скриншотов. Только модели с поддержкой изображений (Vision). У OpenRouter есть бесплатные модели с пометкой FREE.":
+        "Separate section and API key for screenshot analysis only. Only image-capable (Vision) models. OpenRouter offers free models marked FREE.",
+    "Выберите новостной сервис, вставьте API-ключ и нажмите «СОХРАНИТЬ НОВОСТИ». Ключи используются в разделе «ПРОГНОЗ».":
+        "Choose a news service, paste the API key and click SAVE NEWS. Keys are used in FORECAST.",
+    "Не удалось открыть ссылку.": "Could not open the link.",
     "Vision-модель (скриншоты)": "Vision model (screenshots)",
     "API-ключ": "API key",
     "API-ключ Vision": "Vision API key",
@@ -447,6 +492,10 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
 ]
 
 _SUBSTITUTIONS: list[tuple[str, str]] = [
+    (" · ошибка подключения", " · connection error"),
+    (" · подключено", " · connected"),
+    ("ВЫБРАН: ", "SELECTED: "),
+    (" КБ · ", " KB · "),
     ("Выбрана биржа: ", "Selected exchange: "),
     ("Выбраны все биржи: ", "All exchanges selected: "),
     ("— используется только она.", "— only it is used."),

@@ -42,6 +42,7 @@ jobs:
         with:
           path: |
             ~/.buildozer
+            ~/.android
             .buildozer
           key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'requirements.txt') }}
           restore-keys: |

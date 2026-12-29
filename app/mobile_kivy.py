@@ -144,14 +144,21 @@ def _request_android_permissions() -> None:
         return
     try:
         from android.permissions import Permission, request_permissions
+        sdk = 0
+        try:
+            from jnius import autoclass
+            sdk = int(autoclass("android.os.Build$VERSION").SDK_INT)
+        except Exception:
+            sdk = 0
         perms = []
-        storage = getattr(Permission, "READ_EXTERNAL_STORAGE", None)
-        if storage is not None:
-            perms.append(storage)
-        for name in ("READ_MEDIA_IMAGES", "READ_MEDIA_VISUAL_USER_SELECTED"):
-            extra = getattr(Permission, name, None)
-            if extra is not None:
-                perms.append(extra)
+        if sdk >= 33 or (sdk == 0 and hasattr(Permission, "READ_MEDIA_IMAGES")):
+            media = getattr(Permission, "READ_MEDIA_IMAGES", None)
+            if media is not None:
+                perms.append(media)
+        else:
+            storage = getattr(Permission, "READ_EXTERNAL_STORAGE", None)
+            if storage is not None:
+                perms.append(storage)
         if perms:
             request_permissions(perms)
     except Exception:
@@ -396,12 +403,10 @@ class NeonInput(TextInput):
     def __init__(self, **kwargs):
         # Многострочный режим: текст переносится на следующую строку,
         # а поле плавно увеличивается по высоте (до max_height).
-        min_h = float(kwargs.pop("min_height", kwargs.get("height") or dp(46)))
+        min_h = float(kwargs.pop("min_height", kwargs.pop("height", dp(46))))
         max_h = float(kwargs.pop("max_height", max(min_h * 3, dp(150))))
         kwargs["multiline"] = True
         kwargs["size_hint_y"] = None
-        kwargs["height"] = min_h
-        kwargs.pop("height", None)
         kwargs["height"] = min_h
         # Kivy по умолчанию ставит input_type='null' — на Android в этом
         # режиме системная экранная клавиатура не открывается.
@@ -676,6 +681,8 @@ class TradeSphereAndroidApp(App):
         self.menu_open = False
         self._page_inners = []
         Window.bind(size=self._on_window_resize)
+        if kivy_platform == "android":
+            Window.bind(on_keyboard=self._on_keyboard)
         self._build_root()
         Clock.schedule_interval(lambda _dt: self.bridge.poll(), 0.05)
         Clock.schedule_once(lambda _dt: self._check_connectivity(), 0.5)
@@ -685,9 +692,26 @@ class TradeSphereAndroidApp(App):
 
     def on_stop(self):
         try:
+            Window.unbind(on_keyboard=self._on_keyboard)
+        except Exception:
+            pass
+        try:
             self.bridge.stop()
         except Exception:
             pass
+
+    def _on_keyboard(self, _window, key, *_args) -> bool:
+        # Аппаратная кнопка «Назад» на Android: сначала закрывает меню,
+        # затем возвращает на главный экран, и только потом выходит из приложения.
+        if key != 27:
+            return False
+        if getattr(self, "menu_open", False):
+            self._close_menu()
+            return True
+        if getattr(self, "current_page", "chart") != "chart":
+            self._switch_page("chart")
+            return True
+        return False
 
     def _loc(self, text: str) -> str:
         return localize_text(text)
@@ -965,7 +989,7 @@ class TradeSphereAndroidApp(App):
         self.drawer.add_widget(scroll)
         self.drawer.add_widget(Separator())
         self.drawer.add_widget(Label(
-            text="v0.9.5 · ANDROID", color=DIM, font_size=sp(9),
+            text="v0.9.6 · ANDROID", color=DIM, font_size=sp(9),
             size_hint_y=None, height=dp(34), halign="left", valign="middle",
             text_size=(width - dp(28), dp(34)), padding=(dp(14), 0),
         ))
@@ -1154,7 +1178,7 @@ class TradeSphereAndroidApp(App):
         page = self._scroll_page("chart")
         panel = Panel("> АНАЛИЗ ГРАФИКА")
         page.add_widget(panel)
-        self.        upload_label = self._wrap_label(
+        self.upload_label = self._wrap_label(
             "НАЖМИТЕ, ЧТОБЫ ВЫБРАТЬ СКРИНШОТ\n(PNG, JPG, WEBP, BMP — до 30 МБ)", GREEN, 12, True,
         )
         btn_text = (
@@ -1172,7 +1196,10 @@ class TradeSphereAndroidApp(App):
             text=next(iter(self.analysis_exchange_labels), self._loc("Авто")),
             values=list(self.analysis_exchange_labels.keys()),
         )
-        self.analysis_tf_sp = DarkSpinner(text=self._loc("Авто"), values=core.TF_OPTIONS)
+        self._tf_labels = {self._loc(v): v for v in core.TF_OPTIONS}
+        self.analysis_tf_sp = DarkSpinner(
+            text=self._loc("Авто"), values=list(self._tf_labels.keys()),
+        )
         self.analysis_prefs_input = NeonInput(hint_text=self._loc("BTC скальпинг, EURUSD H1..."))
         panel.body.add_widget(self._field("Биржа / платформа", self.analysis_exchange_sp))
         panel.body.add_widget(self._field("Таймфрейм", self.analysis_tf_sp))
@@ -1246,32 +1273,16 @@ class TradeSphereAndroidApp(App):
         if path:
             Clock.schedule_once(lambda _dt, p=path: self._set_image_path(p), 0)
 
-    def _resolve_gallery_uri(self, uri) -> str | None:
+    def _copy_content_uri_to_cache(self, uri, prefix: str = "gallery") -> str | None:
         activity = _get_android_activity()
         if activity is None:
             return None
-        resolver = activity.getContentResolver()
-        # 1) Прямой путь файла из MediaStore (работает для галереи)
-        try:
-            cursor = resolver.query(uri, None, None, None, None)
-            if cursor is not None:
-                try:
-                    if cursor.moveToFirst():
-                        idx = cursor.getColumnIndex("_data")
-                        if idx >= 0:
-                            direct = cursor.getString(idx)
-                            if direct and os.path.isfile(direct):
-                                return direct
-                finally:
-                    cursor.close()
-        except Exception:
-            pass
-        # 2) Копирование content:// в кэш приложения
         try:
             from jnius import autoclass
+            resolver = activity.getContentResolver()
             cache_dir = self._cache_dir()
             cache_dir.mkdir(parents=True, exist_ok=True)
-            dest = cache_dir / f"gallery_{int(time.time() * 1000)}.img"
+            dest = cache_dir / f"{prefix}_{int(time.time() * 1000)}.img"
             copied = False
             try:
                 stream = resolver.openInputStream(uri)
@@ -1315,9 +1326,99 @@ class TradeSphereAndroidApp(App):
                 return str(dest)
         except Exception as exc:
             try:
-                print("Gallery copy error:", exc)
+                print("Content URI copy error:", exc)
             except Exception:
                 pass
+        return None
+
+    def _resolve_gallery_uri(self, uri) -> str | None:
+        activity = _get_android_activity()
+        if activity is None:
+            return None
+        resolver = activity.getContentResolver()
+        # 1) Прямой путь файла из MediaStore (работает для галереи)
+        try:
+            cursor = resolver.query(uri, None, None, None, None)
+            if cursor is not None:
+                try:
+                    if cursor.moveToFirst():
+                        idx = cursor.getColumnIndex("_data")
+                        if idx >= 0:
+                            direct = cursor.getString(idx)
+                            if direct and os.path.isfile(direct):
+                                return direct
+                finally:
+                    cursor.close()
+        except Exception:
+            pass
+        # 2) Копирование content:// в кэш приложения
+        return self._copy_content_uri_to_cache(uri, "gallery")
+
+    def _android_clipboard_image(self) -> str | None:
+        try:
+            from jnius import autoclass
+            activity = _get_android_activity()
+            if activity is None:
+                return None
+            Context = autoclass("android.content.Context")
+            clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE)
+            if clipboard is None:
+                return None
+            primary = clipboard.getPrimaryClip()
+            if primary is None:
+                return None
+            for index in range(primary.getItemCount()):
+                item = primary.getItemAt(index)
+                if item is None:
+                    continue
+                uri = item.getUri()
+                if uri is None:
+                    intent = item.getIntent()
+                    if intent is not None:
+                        uri = intent.getData()
+                if uri is not None:
+                    path = self._copy_content_uri_to_cache(uri, "clipboard")
+                    if path:
+                        return path
+                text = item.getText()
+                if text is not None:
+                    candidate = str(text).strip().strip("\"'")
+                    if candidate.lower().startswith("file://"):
+                        candidate = candidate[7:]
+                    if candidate and os.path.isfile(candidate):
+                        return candidate
+        except Exception as exc:
+            try:
+                print("Android clipboard image error:", exc)
+            except Exception:
+                pass
+        return None
+
+    def _desktop_clipboard_image(self) -> str | None:
+        try:
+            from PIL import Image as PILImage, ImageGrab
+            data = ImageGrab.grabclipboard()
+        except Exception:
+            return None
+        if isinstance(data, PILImage.Image):
+            try:
+                cache_dir = self._cache_dir()
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                target = cache_dir / f"clipboard_{int(time.time() * 1000)}.png"
+                if data.mode in ("RGBA", "P", "LA"):
+                    data = data.convert("RGB")
+                data.save(target, format="PNG")
+                return str(target)
+            except Exception as exc:
+                print("Clipboard image save error:", exc)
+                return None
+        if isinstance(data, list):
+            for item in data:
+                candidate = Path(str(item))
+                if candidate.is_file() and candidate.suffix.lower() in (
+                    ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif",
+                ):
+                    return str(candidate)
         return None
 
     def _pick_image(self) -> None:
@@ -1377,6 +1478,22 @@ class TradeSphereAndroidApp(App):
             pass
         return True
 
+    def _paste_image(self) -> None:
+        if kivy_platform == "android":
+            path = self._android_clipboard_image()
+        elif kivy_platform == "ios":
+            path = None
+        else:
+            path = self._desktop_clipboard_image()
+        if path:
+            self._set_image_path(path)
+            return
+        self._popup_message(
+            "TradeSphere",
+            "В буфере обмена нет изображения. Скопируйте скриншот "
+            "или выберите его из галереи.",
+        )
+
     def _run_analysis(self) -> None:
         if not self._image_path:
             self._popup_message("TradeSphere", "Выберите скриншот графика")
@@ -1396,8 +1513,9 @@ class TradeSphereAndroidApp(App):
             self._popup_message("TradeSphere", f"Не удалось прочитать файл: {exc}")
             return
         exchange = self.analysis_exchange_labels.get(self.analysis_exchange_sp.text, "auto")
+        timeframe = self._tf_labels.get(self.analysis_tf_sp.text, self.analysis_tf_sp.text)
         coro = core.analyze_chart(
-            raw, timeframe=self.analysis_tf_sp.text, exchange=exchange,
+            raw, timeframe=timeframe, exchange=exchange,
             use_knowledge=bool(self.analysis_kb_cb.active),
             preferences=self.analysis_prefs_input.text.strip(),
         )
@@ -2400,6 +2518,44 @@ class TradeSphereAndroidApp(App):
         self.news_result_label.text = self._loc(f"Ключ {provider.get('label')} удалён.")
         self.news_result_label.color = YELLOW
 
+    def _open_url(self, url: str) -> bool:
+        url = (url or "").strip()
+        if not url:
+            return False
+        if kivy_platform == "android":
+            try:
+                from jnius import autoclass
+                activity = _get_android_activity()
+                if activity is None:
+                    return False
+                Intent = autoclass("android.content.Intent")
+                Uri = autoclass("android.net.Uri")
+                intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                intent.addFlags(0x10000000)  # FLAG_ACTIVITY_NEW_TASK
+                activity.startActivity(intent)
+                return True
+            except Exception as exc:
+                try:
+                    print("Android open url error:", exc)
+                except Exception:
+                    pass
+                return False
+        if kivy_platform == "ios":
+            try:
+                from pyobjus import autoclass
+                NSURL = autoclass("NSURL")
+                UIApplication = autoclass("UIApplication")
+                UIApplication.sharedApplication().openURL_(
+                    NSURL.URLWithString_(url)
+                )
+                return True
+            except Exception:
+                pass
+        try:
+            return bool(webbrowser.open(url))
+        except Exception:
+            return False
+
     def _open_news_site(self) -> None:
         provider = self._current_news_provider()
         if provider is None:
@@ -2408,10 +2564,11 @@ class TradeSphereAndroidApp(App):
             )
             self.news_result_label.color = YELLOW
             return
-        try:
-            webbrowser.open(provider.get("docs_url", ""))
-        except Exception:
-            pass
+        if not self._open_url(provider.get("docs_url", "")):
+            self.news_result_label.text = self._loc(
+                "Не удалось открыть ссылку."
+            )
+            self.news_result_label.color = RED
 
     def _save_news_settings(self, silent: bool = False) -> bool:
         provider_id = self.news_provider_by_label.get(self.news_provider_sp.text, "")
