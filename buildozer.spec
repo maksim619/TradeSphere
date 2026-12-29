@@ -12,7 +12,7 @@ requirements = python3,sqlite3,kivy==2.3.2,python-dotenv,pillow,pypdf2,beautiful
 
 orientation = portrait
 fullscreen = 0
-presplash.filename = %(source.dir)s/assets/icon_512.png
+presplash.filename = %(source.dir)s/assets/presplash.png
 icon.filename = %(source.dir)s/assets/icon_512.png
 
 android.permissions = INTERNET,READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
