@@ -20,6 +20,7 @@ from PIL import Image
 from app.ai.http_client import get_session
 from app.ai.ai_limiter import ai_slot
 from app.ai.utils import parse_json_response
+from app.i18n import get_language
 import app.ai.ai_providers as ai_providers
 
 MAX_RETRIES = 3
@@ -352,9 +353,54 @@ async def _call_gemini(config: dict, system_prompt: str, user_text: str,
     return await _with_retries(label, _attempt)
 
 
+def _apply_output_language(system_prompt: str, user_text: str) -> tuple[str, str]:
+    """При английском интерфейсе жёстко переключает язык ответа AI на английский."""
+    if get_language() != "en":
+        return system_prompt, user_text
+    replacements = (
+        ("(строго JSON, ВСЕ тексты на русском)",
+         "(strict JSON, ALL texts in English)"),
+        ("(строго JSON, текст на русском)",
+         "(strict JSON, text in English)"),
+        ("ФОРМАТ ОТВЕТА (строго JSON, текст НА РУССКОМ)",
+         "RESPONSE FORMAT (strict JSON, text IN ENGLISH)"),
+        ("ФОРМАТ ОТВЕТА (строго JSON, ВСЕ тексты на русском)",
+         "RESPONSE FORMAT (strict JSON, ALL texts in English)"),
+        ("(строго JSON, ВСЕ тексты на русском)",
+         "(strict JSON, ALL texts in English)"),
+        ("Подробное объяснение на русском языке с конкретными цифрами и формулами.",
+         "Detailed explanation in English with specific figures and formulas."),
+        ("Подробный ответ на русском языке с математическими обоснованиями, "
+         "формулами, конкретными настройками индикаторов и примерами.",
+         "Detailed answer in English with mathematical reasoning, formulas, "
+         "specific indicator settings and examples."),
+        ("15-30 мин", "15-30 min"),
+        ("Отвечай на русском языке", "Answer in English"),
+        ("на русском языке", "in English"),
+        ("НА РУССКОМ", "IN ENGLISH"),
+        ("на русском", "in English"),
+        ("русском", "English"),
+    )
+    for old, new in replacements:
+        system_prompt = system_prompt.replace(old, new)
+    system_prompt += (
+        "\n\nCRITICAL LANGUAGE RULE: The user's interface language is ENGLISH. "
+        "Write every human-readable text value in the response strictly in ENGLISH "
+        "(analysis, reasoning, explanation, risks, scenarios, comments, answers). "
+        "Do NOT output Russian text. JSON keys, tickers, numbers, strategy codes "
+        "and decision values BUY/SELL/WAIT remain as specified."
+    )
+    user_text += (
+        "\n\nIMPORTANT: The user's interface language is English. "
+        "Return the JSON with ALL human-readable values written in English."
+    )
+    return system_prompt, user_text
+
+
 async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes | None = None,
                           max_tokens: int = 2600) -> str:
     """Главный вызов AI через выбранную в настройках нейросеть."""
+    system_prompt, user_text = _apply_output_language(system_prompt, user_text)
     config = (
         ai_providers.get_vision_config() if image_bytes
         else ai_providers.get_ai_config()
@@ -400,9 +446,17 @@ async def call_ai_json(system_prompt: str, user_text: str, image_bytes: bytes | 
             last_error = exc
             if attempt >= retries - 1:
                 break
-            user_text = (
-                user_text
-                + "\n\nВАЖНО: предыдущий ответ не был валидным JSON "
-                "или оборвался. Верни ТОЛЬКО полный JSON без markdown."
-            )
+            if get_language() == "en":
+                user_text = (
+                    user_text
+                    + "\n\nIMPORTANT: the previous answer was not valid JSON or was "
+                    "truncated. Return ONLY complete JSON without markdown and write "
+                    "ALL human-readable text in English."
+                )
+            else:
+                user_text = (
+                    user_text
+                    + "\n\nВАЖНО: предыдущий ответ не был валидным JSON "
+                    "или оборвался. Верни ТОЛЬКО полный JSON без markdown."
+                )
     raise last_error or ValueError("Не удалось получить JSON от AI")

@@ -111,7 +111,10 @@ PROVIDERS: list[dict] = [
         "key_required": True,
         "docs_url": "https://openrouter.ai/keys",
         "key_hint": "sk-or-...",
+        "default_model": "openai/gpt-4o-mini",
         "models": [
+            # Основная модель OpenRouter — GPT-4 mini
+            _m("openai/gpt-4o-mini", vision=True),
             # Бесплатные vision-модели OpenRouter (тариф :free)
             _m("google/gemma-4-31b-it:free", vision=True, free=True),
             _m("google/gemma-4-26b-a4b-it:free", vision=True, free=True),
@@ -471,6 +474,10 @@ def _save_setting(name: str, value: str) -> None:
 
 def _default_model(provider: dict) -> str:
     models = provider.get("models") or []
+    preferred = str(provider.get("default_model") or "").strip()
+    ids = {m["id"] for m in models}
+    if preferred and preferred in ids:
+        return preferred
     if models:
         return models[0]["id"]
     return ""

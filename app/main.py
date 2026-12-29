@@ -170,6 +170,8 @@ class TradeSphereApp:
         self._analysis_busy = False
         self._preview_photo = None
         self._logo_photo = None
+        self._analysis_window: tk.Toplevel | None = None
+        self._analysis_window_text: tk.Text | None = None
         self.pages: dict[str, tk.Frame] = {}
         self.nav_buttons: dict[str, tk.Label] = {}
         self.current_page = "chart"
@@ -255,6 +257,7 @@ class TradeSphereApp:
             pass
 
     def _rebuild_ui(self) -> None:
+        self._close_analysis_window()
         for child in self.root.winfo_children():
             child.destroy()
         self.pages = {}
@@ -780,6 +783,16 @@ class TradeSphereApp:
         self.analysis_status.pack(fill="x", pady=(8, 0))
 
         result_body = self._panel(page, "> РЕЗУЛЬТАТ", expand=True)
+        result_controls = tk.Frame(result_body, bg=PANEL)
+        result_controls.pack(fill="x", pady=(0, 8))
+        self._button(
+            result_controls, "ОТКРЫТЬ ОКНО ОТВЕТА", self._open_analysis_window,
+            primary=True, small=True,
+        ).pack(side="left")
+        self._button(
+            result_controls, "КОПИРОВАТЬ ОТВЕТ", self._copy_analysis_result,
+            small=True,
+        ).pack(side="left", padx=(8, 0))
         self.analysis_result = self._text_area(result_body)
 
     def _pick_image(self) -> None:
@@ -922,10 +935,10 @@ class TradeSphereApp:
             self.analysis_status.configure(text=self._loc(f"Ошибка: {exc}"), fg=RED)
             return
         self._analysis_busy = True
-        self._set_text(
-            self.analysis_result,
-            self._loc("▸ AI анализирует график... обычно 10–60 секунд."),
-        )
+        busy_text = self._loc("▸ AI анализирует график... обычно 10–60 секунд.")
+        self._set_text(self.analysis_result, busy_text)
+        if self._analysis_window_alive():
+            self._set_text(self._analysis_window_text, busy_text)
         self.analysis_status.configure(
             text=self._loc("Отправляю скриншот в AI..."), fg=YELLOW,
         )
@@ -942,7 +955,9 @@ class TradeSphereApp:
 
         def _done(data) -> None:
             self._analysis_busy = False
-            self._set_text(self.analysis_result, format_analysis(data))
+            answer = format_analysis(data)
+            self._set_text(self.analysis_result, answer)
+            self._show_analysis_window(answer, focus=True)
             self.analysis_status.configure(
                 text=self._loc("Анализ завершён."), fg=GREEN,
             )
@@ -950,12 +965,114 @@ class TradeSphereApp:
         def _error(exc: Exception) -> None:
             self._analysis_busy = False
             self._set_text(self.analysis_result, f"⚠ {exc}")
+            if self._analysis_window_alive():
+                self._set_text(self._analysis_window_text, f"⚠ {exc}")
             self.analysis_status.configure(
                 text=self._loc(f"Ошибка анализа: {exc}"), fg=RED,
             )
             self._error("Ошибка анализа", str(exc))
 
         self.bridge.submit(coro, _done, _error)
+
+    def _analysis_answer_text(self) -> str:
+        try:
+            return self.analysis_result.get("1.0", "end-1c").strip()
+        except tk.TclError:
+            return ""
+
+    def _analysis_window_alive(self) -> bool:
+        win = getattr(self, "_analysis_window", None)
+        if win is None:
+            return False
+        try:
+            return bool(win.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def _copy_analysis_result(self) -> None:
+        text = self._analysis_answer_text()
+        if not text:
+            self._warn("TradeSphere", "Нет ответа для копирования.")
+            return
+        self._copy_text_to_clipboard(text)
+
+    def _copy_analysis_window_text(self) -> None:
+        try:
+            text = self._analysis_window_text.get("1.0", "end-1c").strip()
+        except (AttributeError, tk.TclError):
+            text = ""
+        if text:
+            self._copy_text_to_clipboard(text)
+
+    def _copy_text_to_clipboard(self, text: str) -> None:
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+            self.root.update_idletasks()
+        except tk.TclError:
+            pass
+        self.analysis_status.configure(
+            text=self._loc("Ответ скопирован в буфер обмена."), fg=GREEN,
+        )
+
+    def _open_analysis_window(self) -> None:
+        self._show_analysis_window(self._analysis_answer_text(), focus=True)
+
+    def _show_analysis_window(self, text: str, *, focus: bool = False) -> None:
+        if not self._analysis_window_alive():
+            win = tk.Toplevel(self.root)
+            win.title(self._loc("TradeSphere — Ответ анализа"))
+            win.configure(bg=BG)
+            win.geometry("1040x720")
+            win.minsize(700, 460)
+            win.protocol("WM_DELETE_WINDOW", self._close_analysis_window)
+            self._analysis_window = win
+            header = tk.Frame(
+                win, bg=PANEL_2, highlightbackground=BORDER, highlightthickness=1,
+            )
+            header.pack(fill="x", padx=12, pady=(12, 0))
+            tk.Label(
+                header, text=self._loc("ОТВЕТ АНАЛИЗА ГРАФИКА"), bg=PANEL_2,
+                fg=GREEN, font=(FONT_TITLE, 12), padx=14, pady=10, anchor="w",
+            ).pack(side="left")
+            self._button(
+                header, self._loc("ЗАКРЫТЬ"), self._close_analysis_window,
+                small=True,
+            ).pack(side="right", padx=(0, 8), pady=8)
+            self._button(
+                header, self._loc("КОПИРОВАТЬ"), self._copy_analysis_window_text,
+                small=True,
+            ).pack(side="right", padx=(0, 8), pady=8)
+            body = tk.Frame(
+                win, bg=PANEL, highlightbackground=BORDER, highlightthickness=1,
+            )
+            body.pack(fill="both", expand=True, padx=12, pady=12)
+            inner = tk.Frame(body, bg=PANEL)
+            inner.pack(fill="both", expand=True, padx=10, pady=10)
+            self._analysis_window_text = self._text_area(inner)
+        answer = (text or "").strip() or self._loc("Ответ пока пуст.")
+        self._set_text(self._analysis_window_text, answer)
+        try:
+            self._analysis_window_text.yview_moveto(0)
+        except tk.TclError:
+            pass
+        if focus:
+            try:
+                self._analysis_window.deiconify()
+                self._analysis_window.lift()
+                self._analysis_window.focus_force()
+            except tk.TclError:
+                pass
+
+    def _close_analysis_window(self) -> None:
+        win = getattr(self, "_analysis_window", None)
+        if win is not None:
+            try:
+                win.destroy()
+            except tk.TclError:
+                pass
+        self._analysis_window = None
+        self._analysis_window_text = None
 
     # ─── Сравнение цен ──────────────────────────────────────
     def _build_compare_page(self) -> None:

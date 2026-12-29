@@ -669,6 +669,8 @@ class TradeSphereAndroidApp(App):
 
         self.lang = get_language()
         self.bridge = AsyncBridge()
+        self._last_analysis_answer = ""
+        self._answer_popup = None
         self._online_busy = False
         self._settings_state: dict = {}
         self._news_state: dict = {}
@@ -717,6 +719,13 @@ class TradeSphereAndroidApp(App):
         return localize_text(text)
 
     def _build_root(self) -> None:
+        old_popup = getattr(self, "_answer_popup", None)
+        if old_popup is not None:
+            try:
+                old_popup.dismiss()
+            except Exception:
+                pass
+            self._answer_popup = None
         self.container.clear_widgets()
         self.pages: dict[str, ScrollView] = {}
         self.menu_items: dict[str, Button] = {}
@@ -871,6 +880,51 @@ class TradeSphereAndroidApp(App):
         btn.bind(on_press=lambda *_: popup.dismiss())
         popup.open()
 
+    def _show_answer_popup(self, title: str, text: str) -> None:
+        old = getattr(self, "_answer_popup", None)
+        if old is not None:
+            try:
+                old.dismiss()
+            except Exception:
+                pass
+        box = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
+        scroll = ScrollView(
+            size_hint=(1, 1), bar_width=dp(4), bar_color=GREEN_DIM,
+            bar_inactive_color=BORDER, scroll_type=["bars", "content"],
+        )
+        label = Label(
+            text=result_markup(text), markup=True, color=TEXT,
+            font_size=sp(12), halign="left", valign="top", size_hint_y=None,
+        )
+        label.bind(width=lambda l, w: setattr(l, "text_size", (max(w - 16, 50), None)))
+        label.bind(texture_size=lambda l, ts: setattr(l, "height", max(ts[1] + 10, 40)))
+        scroll.add_widget(label)
+        box.add_widget(scroll)
+        btn_row = BoxLayout(
+            orientation="horizontal", size_hint_y=None, height=dp(44), spacing=dp(8),
+        )
+        copy_btn = NeonButton(text=self._loc("КОПИРОВАТЬ"))
+        close_btn = NeonButton(text=self._loc("ЗАКРЫТЬ"), primary=True)
+
+        def _copy(*_):
+            try:
+                Clipboard.copy(text)
+                copy_btn.text = self._loc("СКОПИРОВАНО")
+            except Exception:
+                pass
+
+        copy_btn.bind(on_press=_copy)
+        close_btn.bind(on_press=lambda *_: popup.dismiss())
+        btn_row.add_widget(copy_btn)
+        btn_row.add_widget(close_btn)
+        box.add_widget(btn_row)
+        popup = Popup(
+            title=self._loc(title), content=box, size_hint=(0.95, 0.9),
+            title_size=sp(14), title_color=GREEN,
+        )
+        self._answer_popup = popup
+        popup.open()
+
     # ─── Шапка и навигация ──────────────────────────────────
     def _build_header(self) -> BoxLayout:
         wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(78), spacing=0)
@@ -989,7 +1043,7 @@ class TradeSphereAndroidApp(App):
         self.drawer.add_widget(scroll)
         self.drawer.add_widget(Separator())
         self.drawer.add_widget(Label(
-            text="v0.9.6 · ANDROID", color=DIM, font_size=sp(9),
+            text="v0.9.7 · ANDROID", color=DIM, font_size=sp(9),
             size_hint_y=None, height=dp(34), halign="left", valign="middle",
             text_size=(width - dp(28), dp(34)), padding=(dp(14), 0),
         ))
@@ -1220,6 +1274,11 @@ class TradeSphereAndroidApp(App):
         result_panel = Panel("> РЕЗУЛЬТАТ")
         self.analysis_result = self._result_label()
         result_panel.body.add_widget(self.analysis_result)
+        open_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        open_btn = NeonButton(text="ОТКРЫТЬ ОКНО ОТВЕТА")
+        open_btn.bind(on_press=lambda *_: self._open_last_analysis_answer())
+        open_row.add_widget(open_btn)
+        result_panel.body.add_widget(open_row)
         page.add_widget(result_panel)
 
     def _cache_dir(self) -> Path:
@@ -1519,13 +1578,23 @@ class TradeSphereAndroidApp(App):
             use_knowledge=bool(self.analysis_kb_cb.active),
             preferences=self.analysis_prefs_input.text.strip(),
         )
+        def _done(data):
+            answer = format_analysis(data)
+            self._last_analysis_answer = answer
+            self._set_result(self.analysis_result, answer)
+            self._show_answer_popup("ОТВЕТ АНАЛИЗА ГРАФИКА", answer)
+
+        def _error(exc):
+            self._set_result(self.analysis_result, self._loc(f"ОШИБКА: {exc}"))
+
         self._run(
-            coro,
-            lambda data: self._set_result(self.analysis_result, format_analysis(data)),
-            lambda exc: self._set_result(self.analysis_result, self._loc(f"ОШИБКА: {exc}")),
-            self.analysis_result,
+            coro, _done, _error, self.analysis_result,
             "▸ AI анализирует график... обычно 10–60 секунд.",
         )
+
+    def _open_last_analysis_answer(self) -> None:
+        text = self._last_analysis_answer or self._loc("Ответ пока пуст.")
+        self._show_answer_popup("ОТВЕТ АНАЛИЗА ГРАФИКА", text)
 
     # ─── Сравнение цен ──────────────────────────────────────
     def _build_compare_page(self) -> None:

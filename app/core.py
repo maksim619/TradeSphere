@@ -312,7 +312,7 @@ async def analyze_chart(raw: bytes, timeframe: str = "Авто", exchange: str =
     cache_key = hashlib.sha256(
         raw + b"|" + preferences.encode("utf-8") + b"|" +
         timeframe.encode("utf-8") + b"|" + exchange.encode("utf-8") + b"|" +
-        use_k.encode("utf-8")
+        use_k.encode("utf-8") + b"|" + get_language().encode("utf-8")
     ).hexdigest()
     cached = CHART_CACHE.get(cache_key)
     if cached is not None:
@@ -521,7 +521,7 @@ async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m
         raise ValueError(f"Неизвестный актив: {raw_symbol}")
 
     cache_key = hashlib.sha256(
-        f"{category}|{symbol_name}|{timeframe}|{exchange}".lower().encode("utf-8")
+        f"{category}|{symbol_name}|{timeframe}|{exchange}|{get_language()}".lower().encode("utf-8")
     ).hexdigest()
     cached = SIGNAL_CACHE.get(cache_key)
     if cached is not None:
@@ -643,7 +643,9 @@ async def get_signal(symbol: str, category: str = "crypto", timeframe: str = "5m
 
 async def get_recommend(category: str = "crypto", query: str = "") -> dict:
     query_sanitized = sanitize_input(query)
-    cache_key = hashlib.sha256(f"{category}|{query_sanitized}".lower().encode("utf-8")).hexdigest()
+    cache_key = hashlib.sha256(
+        f"{category}|{query_sanitized}|{get_language()}".lower().encode("utf-8")
+    ).hexdigest()
     cached = RECOMMEND_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -703,7 +705,9 @@ async def get_consult(question: str) -> dict:
     question_sanitized = sanitize_input(question)
     if not question_sanitized:
         raise ValueError("Вопрос отклонён: содержит недопустимые инструкции")
-    cache_key = hashlib.sha256(question_sanitized.lower().encode("utf-8")).hexdigest()
+    cache_key = hashlib.sha256(
+        f"{question_sanitized}|{get_language()}".lower().encode("utf-8")
+    ).hexdigest()
     cached = CONSULT_CACHE.get(cache_key)
     if cached is not None:
         return cached
