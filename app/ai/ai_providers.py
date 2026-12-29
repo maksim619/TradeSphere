@@ -39,11 +39,12 @@ PROVIDERS: list[dict] = [
         "docs_url": "https://platform.deepseek.com/api_keys",
         "key_hint": "sk-...",
         "models": [
-            _m("deepseek-flash"),
-            _m("deepseek-v4.1-flash-1214", vision=True),
-            _m("deepseek-v4.1-flash", vision=True),
-            _m("deepseek-v4-flash-1214", vision=True),
+            # По документации DeepSeek: имя модели deepseek-flash
+            # обслуживается DeepSeek-V4.1-Flash-1214 и поддерживает Vision.
+            _m("deepseek-flash", vision=True),
+            _m("deepseek-v4-pro"),
             _m("deepseek-v4-flash", vision=True),
+            _m("deepseek-v4-flash-vision-exp", vision=True),
             _m("deepseek-chat"),
             _m("deepseek-reasoner"),
         ],
@@ -111,7 +112,6 @@ PROVIDERS: list[dict] = [
             _m("openai/gpt-4o", vision=True),
             _m("anthropic/claude-sonnet-4", vision=True),
             _m("google/gemini-2.5-flash", vision=True),
-            _m("deepseek/deepseek-v4.1-flash-1214", vision=True),
             _m("deepseek/deepseek-chat"),
             _m("meta-llama/llama-3.3-70b-instruct"),
             _m("qwen/qwen-2.5-72b-instruct"),
@@ -509,16 +509,20 @@ def get_ai_config() -> dict:
 
     vision_model = _setting("vision_model")
     if provider["id"] == "deepseek":
-        # DeepSeek V4.1 Flash умеет читать изображения; для старых
-        # текстовых моделей автоматически подставляем vision-модель.
-        text_only = {
-            "", model, "deepseek-flash", "deepseek-chat", "deepseek-reasoner",
+        # Официальные vision-имена DeepSeek (V4.1 Flash 1214):
+        # deepseek-flash и legacy deepseek-v4-flash / deepseek-v4-flash-vision-exp.
+        # Любое другое/пустое значение заменяем на deepseek-flash,
+        # иначе API вернёт ошибку «model not found».
+        known_vision = {
+            "deepseek-flash", "deepseek-v4-flash", "deepseek-v4-flash-vision-exp",
         }
-        if vision_model in text_only:
+        if vision_model not in known_vision:
             vision_model = (
                 os.getenv("DEEPSEEK_VISION_MODEL", "").strip()
-                or "deepseek-v4.1-flash-1214"
+                or "deepseek-flash"
             )
+            if vision_model not in known_vision:
+                vision_model = "deepseek-flash"
     elif not vision_model:
         vision_model = os.getenv("AI_VISION_MODEL", "").strip() or model
 

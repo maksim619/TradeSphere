@@ -208,7 +208,8 @@ async def _call_openai(config: dict, system_prompt: str, user_text: str,
     model = config.get("vision_model") if image_bytes else config.get("model")
     model = model or config.get("model")
     if image_bytes:
-        user_content = [_prepare_image(image_bytes), {"type": "text", "text": user_text}]
+        # Формат как в документации DeepSeek/OpenAI Vision: сначала текст, затем изображение.
+        user_content = [{"type": "text", "text": user_text}, _prepare_image(image_bytes)]
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
