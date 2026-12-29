@@ -12,7 +12,7 @@ if [[ "$(uname)" != "Darwin" ]]; then
   exit 1
 fi
 
-brew install libjpeg autoconf automake libtool pkg-config cmake
+brew install autoconf automake libtool pkg-config
 brew link libtool || true
 python3 -m pip install --upgrade pip wheel
 python3 -m pip install cython==0.29.36 kivy-ios
