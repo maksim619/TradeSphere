@@ -115,9 +115,19 @@ EN: dict[str, str] = {
     "Актив": "Asset",
     "Биржа / платформа": "Exchange / platform",
     "Крипта": "Crypto",
+    "Криптовалюты": "Crypto",
     "Валюты": "Currencies",
     "Сырьё": "Commodities",
     "Акции": "Stocks",
+    "Все биржи": "All exchanges",
+    "Биржа": "Exchange",
+    "🏦 БИРЖА": "🏦 EXCHANGE",
+    "БИРЖА": "EXCHANGE",
+    "СОХРАНИТЬ БИРЖУ": "SAVE EXCHANGE",
+    "Выберите одну биржу — она будет использоваться исключительно везде (сигналы, сравнение цен, анализ графика), или «Все биржи».":
+        "Choose one exchange — it will be used exclusively everywhere (signals, price comparison, chart analysis), or All exchanges.",
+    "Выберите одну биржу — она используется исключительно везде (сигналы, сравнение цен, анализ графика), или «Все биржи».":
+        "Choose one exchange — it is used exclusively everywhere (signals, price comparison, chart analysis), or All exchanges.",
     "⚡  ПОЛУЧИТЬ СИГНАЛ": "⚡  GET SIGNAL",
     "▸ Загружаю свечи, считаю индикаторы и запрашиваю AI...": "▸ Loading candles, calculating indicators and asking AI...",
     "Выберите актив": "Select an asset",
@@ -437,6 +447,10 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
 ]
 
 _SUBSTITUTIONS: list[tuple[str, str]] = [
+    ("Выбрана биржа: ", "Selected exchange: "),
+    ("Выбраны все биржи: ", "All exchanges selected: "),
+    ("— используется только она.", "— only it is used."),
+    ("— только она.", "— only it."),
     ("АНАЛИЗ СКРИНШОТОВ", "SCREENSHOT ANALYSIS"),
     ("используется основной API-ключ", "uses main API key"),
     ("ключ из .env", "key from .env"),

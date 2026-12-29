@@ -276,8 +276,15 @@ def help_to_kivy_markup(text: str) -> str:
         elif line.startswith("## "):
             lines_out.append(f"[color=#4d6b56]{escape_markup(line[3:])}[/color]")
         elif line.startswith("[TOC]"):
-            label = line[5:].split("|", 1)[0]
-            lines_out.append(f"  [color=#3dff88][u]> {escape_markup(label)}[/u][/color]")
+            rest = line[5:]
+            if "|" in rest:
+                label, ref = rest.split("|", 1)
+                lines_out.append(
+                    f"  [color=#3dff88][u][ref={escape_markup(ref.strip())}]> "
+                    f"{escape_markup(label)}[/ref][/u][/color]"
+                )
+            else:
+                lines_out.append(f"  [color=#3dff88][u]> {escape_markup(rest)}[/u][/color]")
         elif line.startswith("> ["):
             rest = line[3:]
             heading = rest.split("] ", 1)[1] if "] " in rest else rest
@@ -385,9 +392,15 @@ class NeonButton(Button):
 
 class NeonInput(TextInput):
     def __init__(self, **kwargs):
-        kwargs.setdefault("multiline", False)
-        kwargs.setdefault("size_hint_y", None)
-        kwargs.setdefault("height", dp(46))
+        # Многострочный режим: текст переносится на следующую строку,
+        # а поле плавно увеличивается по высоте (до max_height).
+        min_h = float(kwargs.pop("min_height", kwargs.get("height") or dp(46)))
+        max_h = float(kwargs.pop("max_height", max(min_h * 3, dp(150))))
+        kwargs["multiline"] = True
+        kwargs["size_hint_y"] = None
+        kwargs["height"] = min_h
+        kwargs.pop("height", None)
+        kwargs["height"] = min_h
         # Kivy по умолчанию ставит input_type='null' — на Android в этом
         # режиме системная экранная клавиатура не открывается.
         kwargs.setdefault("input_type", "text")
@@ -396,8 +409,12 @@ class NeonInput(TextInput):
         super().__init__(
             background_normal="", background_active="", background_color=(0, 0, 0, 0),
             foreground_color=TEXT, cursor_color=GREEN, hint_text_color=DIM,
-            font_size=sp(14), padding=[dp(12), dp(12), dp(12), dp(12)], **kwargs,
+            font_size=sp(14), padding=[dp(12), dp(10), dp(12), dp(10)], **kwargs,
         )
+        self._min_h = min_h
+        self._max_h = max_h
+        self.bind(minimum_height=self._fit_height, width=self._fit_height, text=self._fit_height)
+        Clock.schedule_once(lambda _dt: self._fit_height(), 0)
         with self.canvas.before:
             self._border_color_instr = Color(*BORDER)
             self._rr_border = RoundedRectangle(radius=[dp(10)])
@@ -408,6 +425,13 @@ class NeonInput(TextInput):
             Color(*self.foreground_color)
         self.bind(pos=self._update_bg, size=self._update_bg, focus=self._on_neon_focus)
         self._update_bg()
+
+    def _fit_height(self, *_args):
+        try:
+            min_h = max(self._min_h, self.minimum_height + dp(18))
+            self.height = min(self._max_h, min_h)
+        except Exception:
+            pass
 
     def _on_neon_focus(self, _inst, focused):
         # Важно: не переопределяем FocusBehavior._on_focus — иначе Kivy
@@ -476,7 +500,7 @@ class MenuIconButton(Button):
     def __init__(self, **kwargs):
         super().__init__(
             background_normal="", background_down="", background_color=(0, 0, 0, 0),
-            size_hint=(None, None), size=(dp(44), dp(44)), **kwargs,
+            size_hint=(None, None), size=(dp(36), dp(36)), **kwargs,
         )
         with self.canvas.before:
             Color(*BORDER)
@@ -496,9 +520,9 @@ class MenuIconButton(Button):
         self._bg_border.size = (w, h)
         self._bg.pos = (x + 1.3, y + 1.3)
         self._bg.size = (max(w - 2.6, 0), max(h - 2.6, 0))
-        line_w = dp(22)
-        line_h = dp(2.6)
-        gap = dp(6.2)
+        line_w = dp(18)
+        line_h = dp(2.4)
+        gap = dp(5.0)
         start_x = x + (w - line_w) / 2
         total_h = line_h * 3 + gap * 2
         start_y = y + (h - total_h) / 2
@@ -612,9 +636,8 @@ class TradeSphereAndroidApp(App):
     def build(self):
         Window.clearcolor = BG
         try:
-            # Нативная клавиатура Android: панорамирование, чтобы поле
-            # оставалось видимым; закрывается кнопкой «Назад» или тапом мимо.
-            Window.softinput_mode = "pan"
+            # Не сдвигаем весь экран при открытии клавиатуры.
+            Window.softinput_mode = ""
         except Exception:
             pass
         try:
@@ -670,9 +693,8 @@ class TradeSphereAndroidApp(App):
         self._page_inners = []
         self.current_page = "chart"
         self.menu_open = False
-        self.exchange_labels = {
-            self._loc(v["label"]): k for k, v in core.EXCHANGE_PROFILES.items()
-        }
+        self.analysis_exchange_labels = self._analysis_exchange_choices()
+        self.signal_exchange_labels = self._signal_exchange_choices()
         self.category_labels = {
             self._loc(v["label"]): k for k, v in core.ASSET_CATEGORIES.items()
         }
@@ -821,7 +843,7 @@ class TradeSphereAndroidApp(App):
 
     # ─── Шапка и навигация ──────────────────────────────────
     def _build_header(self) -> BoxLayout:
-        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(80), spacing=0)
+        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(92), spacing=0)
         with wrapper.canvas.before:
             Color(*PANEL_2)
             self._hdr_bg = Rectangle(pos=wrapper.pos, size=wrapper.size)
@@ -829,35 +851,47 @@ class TradeSphereAndroidApp(App):
             pos=lambda w, p: setattr(self._hdr_bg, "pos", p),
             size=lambda w, s: setattr(self._hdr_bg, "size", s),
         )
-        top = BoxLayout(orientation="horizontal", padding=[dp(10), dp(10)], spacing=dp(8))
-        self.menu_button = MenuIconButton()
-        self.menu_button.bind(
-            on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
+        # Row 1: компактный логотип в левом верхнем углу + название программы
+        top = BoxLayout(
+            orientation="horizontal", size_hint_y=None, height=dp(48),
+            padding=[dp(10), dp(6), dp(10), 0], spacing=dp(8),
         )
-        top.add_widget(self.menu_button)
         icon_path = asset_path("icon.png")
         if icon_path.exists():
-            top.add_widget(Image(source=str(icon_path), size_hint=(None, None), size=(dp(40), dp(40))))
-        title_box = BoxLayout(orientation="vertical", spacing=0)
+            top.add_widget(Image(
+                source=str(icon_path), size_hint=(None, None), size=(dp(34), dp(34)),
+                fit_mode="contain",
+            ))
         title_lbl = Label(
             text="TRADESPHERE", color=GREEN, bold=True, font_size=sp(16),
             halign="left", valign="middle",
         )
         title_lbl.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
-        title_box.add_widget(title_lbl)
-        self.ai_label = Label(
-            text="AI: —", color=DIM, font_size=sp(10), halign="left", valign="middle",
-        )
-        self.ai_label.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
-        title_box.add_widget(self.ai_label)
-        top.add_widget(title_box)
+        top.add_widget(title_lbl)
         self.status_label = Label(
             text="...", color=YELLOW, bold=True, font_size=sp(11),
-            size_hint_x=None, width=dp(110), halign="right", valign="middle",
+            size_hint_x=None, width=dp(82), halign="right", valign="middle",
         )
         self.status_label.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
         top.add_widget(self.status_label)
         wrapper.add_widget(top)
+        # Row 2: кнопка меню (три полоски) под логотипом + статус AI
+        bottom = BoxLayout(
+            orientation="horizontal", size_hint_y=None, height=dp(40),
+            padding=[dp(10), 0, dp(10), dp(4)], spacing=dp(8),
+        )
+        self.menu_button = MenuIconButton()
+        self.menu_button.bind(
+            on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
+        )
+        bottom.add_widget(self.menu_button)
+        self.ai_label = Label(
+            text="AI: —", color=DIM, font_size=sp(10),
+            halign="left", valign="middle",
+        )
+        self.ai_label.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
+        bottom.add_widget(self.ai_label)
+        wrapper.add_widget(bottom)
         wrapper.add_widget(Separator())
         return wrapper
 
@@ -1131,7 +1165,10 @@ class TradeSphereAndroidApp(App):
             source="", size_hint_y=None, height=0, opacity=0, fit_mode="contain",
         )
         panel.body.add_widget(self.upload_preview)
-        self.analysis_exchange_sp = DarkSpinner(text=self._loc("Авто"), values=list(self.exchange_labels.keys()))
+        self.analysis_exchange_sp = DarkSpinner(
+            text=next(iter(self.analysis_exchange_labels), self._loc("Авто")),
+            values=list(self.analysis_exchange_labels.keys()),
+        )
         self.analysis_tf_sp = DarkSpinner(text=self._loc("Авто"), values=core.TF_OPTIONS)
         self.analysis_prefs_input = NeonInput(hint_text=self._loc("BTC скальпинг, EURUSD H1..."))
         panel.body.add_widget(self._field("Биржа / платформа", self.analysis_exchange_sp))
@@ -1353,7 +1390,7 @@ class TradeSphereAndroidApp(App):
         except OSError as exc:
             self._popup_message("TradeSphere", f"Не удалось прочитать файл: {exc}")
             return
-        exchange = self.exchange_labels.get(self.analysis_exchange_sp.text, "auto")
+        exchange = self.analysis_exchange_labels.get(self.analysis_exchange_sp.text, "auto")
         coro = core.analyze_chart(
             raw, timeframe=self.analysis_tf_sp.text, exchange=exchange,
             use_knowledge=bool(self.analysis_kb_cb.active),
@@ -1405,7 +1442,10 @@ class TradeSphereAndroidApp(App):
         self.signal_category_sp = DarkSpinner(text=self._loc("Крипта"), values=list(self.category_labels.keys()))
         self.signal_pair_sp = DarkSpinner(text="", values=[])
         self.signal_tf_sp = DarkSpinner(text="5m", values=["1m", "5m", "15m", "30m", "1h", "4h", "1d"])
-        self.signal_exchange_sp = DarkSpinner(text=self._loc("Авто"), values=list(self.exchange_labels.keys()))
+        self.signal_exchange_sp = DarkSpinner(
+            text=next(iter(self.signal_exchange_labels), self._loc("Авто")),
+            values=list(self.signal_exchange_labels.keys()),
+        )
         panel.body.add_widget(self._field("Категория", self.signal_category_sp))
         panel.body.add_widget(self._field("Актив", self.signal_pair_sp))
         panel.body.add_widget(self._field("Таймфрейм", self.signal_tf_sp))
@@ -1436,7 +1476,7 @@ class TradeSphereAndroidApp(App):
         if not symbol:
             self._popup_message("TradeSphere", "Выберите актив")
             return
-        exchange = self.exchange_labels.get(self.signal_exchange_sp.text, "auto")
+        exchange = self.signal_exchange_labels.get(self.signal_exchange_sp.text, "auto")
         coro = core.get_signal(
             symbol, category=category, timeframe=self.signal_tf_sp.text, exchange=exchange,
         )
@@ -1452,7 +1492,15 @@ class TradeSphereAndroidApp(App):
     def _build_recommend_page(self) -> None:
         page = self._scroll_page("recommend")
         panel = Panel("> ПРОГНОЗ АКТИВОВ")
-        self.rec_category_sp = DarkSpinner(text="crypto", values=["crypto", "stocks", "nft"])
+        self.rec_category_labels = {
+            self._loc("Криптовалюты"): "crypto",
+            self._loc("Акции"): "stocks",
+            "NFT": "nft",
+        }
+        self.rec_category_sp = DarkSpinner(
+            text=next(iter(self.rec_category_labels)),
+            values=list(self.rec_category_labels.keys()),
+        )
         self.rec_query_input = NeonInput(hint_text=self._loc("ETH, SOL, AVAX или вопрос..."))
         panel.body.add_widget(self._field("Категория", self.rec_category_sp))
         panel.body.add_widget(self._field("Запрос", self.rec_query_input))
@@ -1469,7 +1517,8 @@ class TradeSphereAndroidApp(App):
         if not self._require_ai():
             return
         coro = core.get_recommend(
-            category=self.rec_category_sp.text, query=self.rec_query_input.text.strip(),
+            category=self.rec_category_labels.get(self.rec_category_sp.text, "crypto"),
+            query=self.rec_query_input.text.strip(),
         )
         self._run(
             coro,
@@ -1742,14 +1791,12 @@ class TradeSphereAndroidApp(App):
         save_btn = NeonButton(text="СОХРАНИТЬ НАСТРОЙКИ", primary=True)
         save_btn.bind(on_press=lambda *_: self._save_ai_settings())
         panel.body.add_widget(save_btn)
-        buttons = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
         test_btn = NeonButton(text="ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ")
         models_btn = NeonButton(text="ЗАГРУЗИТЬ МОДЕЛИ")
         test_btn.bind(on_press=lambda *_: self._test_ai())
         models_btn.bind(on_press=lambda *_: self._fetch_models())
-        buttons.add_widget(test_btn)
-        buttons.add_widget(models_btn)
-        panel.body.add_widget(buttons)
+        panel.body.add_widget(test_btn)
+        panel.body.add_widget(models_btn)
         self.set_result_label = self._wrap_label("", DIM, 11)
         panel.body.add_widget(self.set_result_label)
         page.add_widget(panel)
@@ -1854,22 +1901,19 @@ class TradeSphereAndroidApp(App):
         news_panel.body.add_widget(self.news_result_label)
         page.add_widget(news_panel)
 
-        ex_panel = Panel("БИРЖИ")
+        ex_panel = Panel("БИРЖА")
         ex_panel.body.add_widget(self._wrap_label(self._loc(
-            "Биржи для сравнения цен и сигналов (публичные API, ключи не нужны)."
+            "Выберите одну биржу — она используется исключительно везде "
+            "(сигналы, сравнение цен, анализ графика), или «Все биржи»."
         ), DIM, 11))
-        self.set_exchanges_vars: dict[str, CheckBox] = {}
-        grid = GridLayout(cols=2, size_hint_y=None, spacing=dp(4))
-        grid.bind(minimum_height=grid.setter("height"))
-        for ex in settings_store.AVAILABLE_EXCHANGES:
-            row = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(4))
-            cb = DarkCheckBox(size_hint=(None, None), size=(dp(30), dp(30)))
-            self.set_exchanges_vars[ex] = cb
-            row.add_widget(cb)
-            row.add_widget(self._header_label(EXCHANGE_LABELS.get(ex, ex), TEXT, 11))
-            grid.add_widget(row)
-        ex_panel.body.add_widget(grid)
-        save_ex = NeonButton(text="СОХРАНИТЬ БИРЖИ", primary=True)
+        self.exchange_select_sp = DarkSpinner(
+            text=self._loc("Все биржи"),
+            values=[self._loc("Все биржи")] + [
+                EXCHANGE_LABELS.get(ex, ex) for ex in settings_store.AVAILABLE_EXCHANGES
+            ],
+        )
+        ex_panel.body.add_widget(self._field("Биржа", self.exchange_select_sp))
+        save_ex = NeonButton(text="СОХРАНИТЬ БИРЖУ", primary=True)
         save_ex.bind(on_press=lambda *_: self._save_exchanges())
         ex_panel.body.add_widget(save_ex)
         page.add_widget(ex_panel)
@@ -2397,21 +2441,75 @@ class TradeSphereAndroidApp(App):
 
         self.bridge.submit(news_service.search_news("bitcoin market", count=3), _ok, _err)
 
-    def _load_exchanges_state(self) -> None:
+    def _analysis_exchange_choices(self) -> dict:
         enabled = set(settings_store.get_enabled_exchanges())
-        for ex, cb in self.set_exchanges_vars.items():
-            cb.active = ex in enabled
+        choices: dict[str, str] = {}
+        if len(enabled) > 1:
+            choices[self._loc("Авто")] = "auto"
+        for key, prof in core.EXCHANGE_PROFILES.items():
+            if key == "auto":
+                continue
+            if prof["type"] == "crypto":
+                if key in enabled:
+                    choices[self._loc(prof["label"])] = key
+            else:
+                choices[self._loc(prof["label"])] = key
+        return choices
+
+    def _signal_exchange_choices(self) -> dict:
+        enabled = set(settings_store.get_enabled_exchanges())
+        choices: dict[str, str] = {}
+        if len(enabled) > 1:
+            choices[self._loc("Авто")] = "auto"
+        for ex in settings_store.AVAILABLE_EXCHANGES:
+            if ex in enabled:
+                choices[EXCHANGE_LABELS.get(ex, ex)] = ex
+        if not choices:
+            choices[self._loc("Авто")] = "auto"
+        return choices
+
+    def _refresh_exchange_choices(self) -> None:
+        self.analysis_exchange_labels = self._analysis_exchange_choices()
+        if hasattr(self, "analysis_exchange_sp"):
+            self.analysis_exchange_sp.values = list(self.analysis_exchange_labels.keys())
+            if self.analysis_exchange_sp.text not in self.analysis_exchange_labels:
+                self.analysis_exchange_sp.text = next(iter(self.analysis_exchange_labels))
+        self.signal_exchange_labels = self._signal_exchange_choices()
+        if hasattr(self, "signal_exchange_sp"):
+            self.signal_exchange_sp.values = list(self.signal_exchange_labels.keys())
+            if self.signal_exchange_sp.text not in self.signal_exchange_labels:
+                self.signal_exchange_sp.text = next(iter(self.signal_exchange_labels))
+
+    def _load_exchanges_state(self) -> None:
+        enabled = list(settings_store.get_enabled_exchanges())
+        if len(enabled) == 1:
+            label = EXCHANGE_LABELS.get(enabled[0], enabled[0])
+        else:
+            label = self._loc("Все биржи")
+        if hasattr(self, "exchange_select_sp"):
+            self.exchange_select_sp.text = label
+        self._refresh_exchange_choices()
 
     def _save_exchanges(self) -> None:
-        selected = [ex for ex, cb in self.set_exchanges_vars.items() if cb.active]
+        selected_label = self.exchange_select_sp.text
+        if selected_label == self._loc("Все биржи"):
+            selected = list(settings_store.AVAILABLE_EXCHANGES)
+        else:
+            selected = [
+                ex for ex in settings_store.AVAILABLE_EXCHANGES
+                if EXCHANGE_LABELS.get(ex, ex) == selected_label
+            ]
         try:
             settings_store.set_enabled_exchanges(selected)
         except ValueError as exc:
             self._popup_message("TradeSphere", str(exc))
             return
-        self.set_result_label.text = self._loc(
-            f"Биржи сохранены. Активных: {len(selected)}."
-        )
+        self._refresh_exchange_choices()
+        if len(selected) == 1:
+            msg = f"Выбрана биржа: {EXCHANGE_LABELS.get(selected[0], selected[0])} — только она."
+        else:
+            msg = f"Выбраны все биржи: {len(selected)}."
+        self.set_result_label.text = self._loc(msg)
         self.set_result_label.color = GREEN
 
     # ─── Помощь ─────────────────────────────────────────────
@@ -2424,32 +2522,75 @@ class TradeSphereAndroidApp(App):
             "Оглавление (нажмите на пункт для перехода):", "Оглавление:"
         ).replace("Table of contents (click an item to jump):", "Contents:")
         raw_lines = help_text.split("\n")
-        # Разбиваем большой текст на небольшие блоки: один огромный Label
-        # упирается в лимит размера текстуры OpenGL на Android и остаётся пустым.
-        blocks: list[list[str]] = []
-        current: list[str] = []
+
+        # Группируем по главам: каждая глава — отдельный Label с якорем,
+        # чтобы по клику в оглавлении прокрутить именно к ней.
+        sections: list[tuple[str | None, list[str]]] = []
+        current_id: str | None = None
+        current_lines: list[str] = []
         for line in raw_lines:
-            if line.startswith("> [") and current:
-                blocks.append(current)
-                current = []
-            current.append(line)
-            if len(current) >= 12:
-                blocks.append(current)
-                current = []
-        if current:
-            blocks.append(current)
-        for chunk in blocks:
-            markup = help_to_kivy_markup("\n".join(chunk))
-            if not markup.strip():
-                continue
-            lbl = Label(
-                text=markup, markup=True, color=TEXT, font_size=sp(12),
-                halign="left", valign="top", size_hint_y=None,
-            )
-            lbl.bind(width=lambda l, w: setattr(l, "text_size", (max(w - 8, 50), None)))
-            lbl.bind(texture_size=lambda l, ts: setattr(l, "height", max(ts[1] + 10, 26)))
-            panel.body.add_widget(lbl)
+            if line.startswith("> ["):
+                rest = line[3:]
+                mark = rest.split("]", 1)[0].strip()
+                # Если в текущей секции ещё нет заголовка (оглавление), сохраняем отдельно
+                if current_lines:
+                    sections.append((current_id, current_lines))
+                current_id = mark
+                current_lines = [line]
+            else:
+                current_lines.append(line)
+        if current_lines:
+            sections.append((current_id, current_lines))
+
+        self._help_anchors: dict[str, Label] = {}
+        for sec_id, lines in sections:
+            anchor_label = None
+            # Делим длинные главы на блоки по 12 строк
+            for i in range(0, len(lines), 12):
+                chunk = lines[i:i + 12]
+                markup = help_to_kivy_markup("\n".join(chunk))
+                if not markup.strip():
+                    continue
+                lbl = Label(
+                    text=markup, markup=True, color=TEXT, font_size=sp(12),
+                    halign="left", valign="top", size_hint_y=None,
+                )
+                lbl.bind(width=lambda l, w: setattr(l, "text_size", (max(w - 8, 50), None)))
+                lbl.bind(texture_size=lambda l, ts: setattr(l, "height", max(ts[1] + 10, 26)))
+                lbl.bind(on_ref_press=self._on_help_ref_press)
+                panel.body.add_widget(lbl)
+                if anchor_label is None:
+                    anchor_label = lbl
+            if sec_id and anchor_label is not None:
+                self._help_anchors[sec_id] = anchor_label
         page.add_widget(panel)
+
+    def _on_help_ref_press(self, _instance, ref):
+        self._scroll_help_to(ref)
+
+    def _scroll_help_to(self, ref: str) -> None:
+        anchor = getattr(self, "_help_anchors", {}).get(str(ref).strip())
+        scroll = self.pages.get("help")
+        if anchor is None or scroll is None:
+            return
+
+        def _do(_dt):
+            try:
+                inner = scroll.children[0]
+                content_h = max(inner.height, 1)
+                view_h = max(scroll.height, 1)
+                if content_h <= view_h:
+                    return
+                target_top = anchor.y + anchor.height + dp(8)
+                desired_visible_top = max(view_h, min(content_h, target_top))
+                value = (desired_visible_top - view_h) / (content_h - view_h)
+                value = max(0.0, min(1.0, value))
+                from kivy.animation import Animation
+                Animation(scroll_y=value, duration=0.25).start(scroll)
+            except Exception:
+                pass
+
+        Clock.schedule_once(_do, 0.02)
 
     def _require_ai(self) -> bool:
         cfg = ai_providers.get_ai_config()

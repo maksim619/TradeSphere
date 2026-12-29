@@ -65,7 +65,7 @@ HELP_RU = r"""# T R A D E S P H E R E
 - **Где используются.** Новости добавляются в контекст раздела **ПРОГНОЗ** (и новостной контекст AI). Если ключ не задан — прогноз строится без новостей, остальные разделы работают.
 
 > [ex] 3. БИРЖИ И РЫНОЧНЫЕ ДАННЫЕ
-- В блоке __БИРЖИ__ отметьте активные биржи: **Binance**, **Bybit**, **OKX**, **Bitget**, **KuCoin**, **Gate.io**, **HTX** — и нажмите __СОХРАНИТЬ БИРЖИ__. Хотя бы одна биржа обязательна.
+- В блоке __БИРЖА__ выберите одну биржу (**Binance**, **Bybit**, **OKX**, **Bitget**, **KuCoin**, **Gate.io**, **HTX**) — тогда она используется исключительно везде: в сигналах, сравнении цен и анализе графика; или выберите «Все биржи» — и нажмите __СОХРАНИТЬ БИРЖУ__.
 - Приватные ключи бирж не нужны: используются публичные API (свечи, цены спот/перпетуал). Выбранные биржи влияют на сравнение цен и сигналы.
 - Для валют, сырья и акций данные берутся через yfinance; для форекса дополнительно пробует Investing.com.
 
@@ -100,7 +100,7 @@ HELP_RU = r"""# T R A D E S P H E R E
 ~~Совет: используйте несжатый PNG, увеличивайте масштаб графика, указывайте тикер в пожеланиях — точность распознавания заметно выше.~~
 
 > [signals] 6. ТОРГОВЫЕ СИГНАЛЫ
-- **Параметры:** категория (**Крипта**, **Валюты**, **Сырьё**, **Акции**), актив (20 криптопар, 50+ валютных пар, металлы/энергия/сырьё, акции), таймфрейм (**1m…1d**), биржа/платформа.
+- **Параметры:** категория (**Крипта**, **Валюты**, **Сырьё**, **Акции**), актив (100 криптопар, 50+ валютных пар, металлы/энергия/сырьё, 118 акций), таймфрейм (**1m…1d**), биржа/платформа (только выбранная в настройках).
 - **Данные:** для крипты — свечи с выбранной биржи (перпетуал), при недоступности параллельно с Binance, Bybit и OKX; для валют/сырья/акций — yfinance; для форекса дополнительно Investing.com.
 - **Индикаторы:** RSI, MACD, EMA, Bollinger, ADX, Stochastic, ATR, Williams %R, MFI, CMF, VWAP, CCI, SuperTrend, Ichimoku, PSAR, поддержки/сопротивления, паттерны, дивергенции, конфлюэнс.
 - **Результат:** сигнал ЕСТЬ / НЕТ, направление **ПОКУПКА/ПРОДАЖА**, уверенность, вход, стоп-лосс, тейк-профит 1 и 2, R/R, время сделки, конфлюэнс, ключевые уровни, цены на биржах, значения индикаторов, обоснование и условие отмены.
@@ -235,7 +235,7 @@ HELP_EN = r"""# T R A D E S P H E R E
 - **Usage.** News is added to FORECAST context and AI news context. Without a key, forecast works without news.
 
 > [ex] 3. EXCHANGES AND MARKET DATA
-- In __EXCHANGES__ tick the exchanges you need: **Binance**, **Bybit**, **OKX**, **Bitget**, **KuCoin**, **Gate.io**, **HTX** — and click __SAVE EXCHANGES__. At least one exchange is required.
+- In __EXCHANGE__ choose one exchange (**Binance**, **Bybit**, **OKX**, **Bitget**, **KuCoin**, **Gate.io**, **HTX**) — it will be used exclusively everywhere (signals, price comparison, chart analysis) — or choose “All exchanges”, then click __SAVE EXCHANGE__.
 - No private exchange keys are needed: public APIs are used for candles and spot/perpetual prices. Selected exchanges affect price comparison and signals.
 - Forex, commodities and stocks use yfinance data; forex additionally tries Investing.com.
 
@@ -270,7 +270,7 @@ HELP_EN = r"""# T R A D E S P H E R E
 ~~Tip: use lossless PNG, zoom the chart, specify the ticker in preferences — recognition accuracy is much higher.~~
 
 > [signals] 6. TRADING SIGNALS
-- **Parameters:** category (**Crypto**, **Currencies**, **Commodities**, **Stocks**), asset (20 crypto pairs, 50+ FX pairs, metals/energy/commodities, stocks), timeframe (**1m…1d**), exchange/platform.
+- **Parameters:** category (**Crypto**, **Currencies**, **Commodities**, **Stocks**), asset (100 crypto pairs, 50+ FX pairs, metals/energy/commodities, 118 stocks), timeframe (**1m…1d**), exchange/platform (only the one selected in settings).
 - **Data:** crypto — candles from the selected exchange (perpetual), fallback Binance/Bybit/OKX; FX/commodities/stocks — yfinance; FX additionally tries Investing.com.
 - **Indicators:** RSI, MACD, EMA, Bollinger, ADX, Stochastic, ATR, Williams %R, MFI, CMF, VWAP, CCI, SuperTrend, Ichimoku, PSAR, supports/resistances, patterns, divergences, confluence.
 - **Result:** signal YES/NO, direction **BUY/SELL**, confidence, entry, stop-loss, take-profit 1/2, R/R, trade time, confluence, key levels, exchange prices, indicator values, reasoning and invalidation.

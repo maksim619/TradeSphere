@@ -104,11 +104,7 @@ ASSET_CATEGORIES = {
     "crypto": {
         "label": "Крипта",
         "pairs": {
-            "BTC/USDT": "BTC", "ETH/USDT": "ETH", "SOL/USDT": "SOL", "XRP/USDT": "XRP",
-            "DOGE/USDT": "DOGE", "ADA/USDT": "ADA", "DOT/USDT": "DOT", "AVAX/USDT": "AVAX",
-            "LINK/USDT": "LINK", "LTC/USDT": "LTC", "TRX/USDT": "TRX", "TON/USDT": "TON",
-            "SUI/USDT": "SUI", "BNB/USDT": "BNB", "PEPE/USDT": "PEPE", "SHIB/USDT": "SHIB",
-            "ARB/USDT": "ARB", "OP/USDT": "OP", "NEAR/USDT": "NEAR", "APT/USDT": "APT",
+            "BTC/USDT": "BTC", "ETH/USDT": "ETH", "SOL/USDT": "SOL", "XRP/USDT": "XRP", "DOGE/USDT": "DOGE", "ADA/USDT": "ADA", "DOT/USDT": "DOT", "AVAX/USDT": "AVAX", "LINK/USDT": "LINK", "LTC/USDT": "LTC", "TRX/USDT": "TRX", "TON/USDT": "TON", "SUI/USDT": "SUI", "BNB/USDT": "BNB", "PEPE/USDT": "PEPE", "SHIB/USDT": "SHIB", "ARB/USDT": "ARB", "OP/USDT": "OP", "NEAR/USDT": "NEAR", "APT/USDT": "APT", "ATOM/USDT": "ATOM", "FIL/USDT": "FIL", "ETC/USDT": "ETC", "ALGO/USDT": "ALGO", "ICP/USDT": "ICP", "VET/USDT": "VET", "AAVE/USDT": "AAVE", "MKR/USDT": "MKR", "INJ/USDT": "INJ", "SEI/USDT": "SEI", "TIA/USDT": "TIA", "STX/USDT": "STX", "HBAR/USDT": "HBAR", "POL/USDT": "POL", "CRV/USDT": "CRV", "LDO/USDT": "LDO", "GRT/USDT": "GRT", "FET/USDT": "FET", "WLD/USDT": "WLD", "RENDER/USDT": "RENDER", "ZEC/USDT": "ZEC", "DASH/USDT": "DASH", "EGLD/USDT": "EGLD", "SAND/USDT": "SAND", "MANA/USDT": "MANA", "BONK/USDT": "BONK", "WIF/USDT": "WIF", "FLOKI/USDT": "FLOKI", "BOME/USDT": "BOME", "XLM/USDT": "XLM", "UNI/USDT": "UNI", "BCH/USDT": "BCH", "EOS/USDT": "EOS", "XTZ/USDT": "XTZ", "NEO/USDT": "NEO", "IOTA/USDT": "IOTA", "QTUM/USDT": "QTUM", "ZIL/USDT": "ZIL", "THETA/USDT": "THETA", "AXS/USDT": "AXS", "CHZ/USDT": "CHZ", "ENJ/USDT": "ENJ", "BAT/USDT": "BAT", "COMP/USDT": "COMP", "SNX/USDT": "SNX", "YFI/USDT": "YFI", "SUSHI/USDT": "SUSHI", "1INCH/USDT": "1INCH", "DYDX/USDT": "DYDX", "IMX/USDT": "IMX", "BLUR/USDT": "BLUR", "JUP/USDT": "JUP", "PYTH/USDT": "PYTH", "W/USDT": "W", "STRK/USDT": "STRK", "ZK/USDT": "ZK", "ENA/USDT": "ENA", "ETHFI/USDT": "ETHFI", "ORDI/USDT": "ORDI", "TAO/USDT": "TAO", "JASMY/USDT": "JASMY", "GALA/USDT": "GALA", "APE/USDT": "APE", "GMT/USDT": "GMT", "LRC/USDT": "LRC", "ANKR/USDT": "ANKR", "CELO/USDT": "CELO", "KAVA/USDT": "KAVA", "ROSE/USDT": "ROSE", "MASK/USDT": "MASK", "AR/USDT": "AR", "LPT/USDT": "LPT", "SKL/USDT": "SKL", "STORJ/USDT": "STORJ", "BAND/USDT": "BAND", "KSM/USDT": "KSM", "GLMR/USDT": "GLMR", "ASTR/USDT": "ASTR", "FLOW/USDT": "FLOW", "CFX/USDT": "CFX",
         },
     },
     "forex": {
@@ -145,14 +141,7 @@ ASSET_CATEGORIES = {
     "stocks": {
         "label": "Акции",
         "pairs": {
-            "Apple Inc. (AAPL)": "AAPL", "Tesla, Inc. (TSLA)": "TSLA",
-            "NVIDIA Corporation (NVDA)": "NVDA", "Microsoft Corporation (MSFT)": "MSFT",
-            "Alphabet Inc. (GOOGL)": "GOOGL", "Amazon.com, Inc. (AMZN)": "AMZN",
-            "Meta Platforms, Inc. (META)": "META", "Advanced Micro Devices, Inc. (AMD)": "AMD",
-            "Netflix, Inc. (NFLX)": "NFLX", "The Boeing Company (BA)": "BA",
-            "JPMorgan Chase & Co. (JPM)": "JPM", "Visa Inc. (V)": "V",
-            "PayPal Holdings, Inc. (PYPL)": "PYPL", "Coinbase Global, Inc. (COIN)": "COIN",
-            "NIO Inc. (NIO)": "NIO", "Palantir Technologies Inc. (PLTR)": "PLTR",
+            "Apple Inc. (AAPL)": "AAPL", "Microsoft Corporation (MSFT)": "MSFT", "NVIDIA Corporation (NVDA)": "NVDA", "Tesla, Inc. (TSLA)": "TSLA", "Amazon.com, Inc. (AMZN)": "AMZN", "Alphabet Inc. (GOOGL)": "GOOGL", "Meta Platforms, Inc. (META)": "META", "Advanced Micro Devices, Inc. (AMD)": "AMD", "Netflix, Inc. (NFLX)": "NFLX", "The Boeing Company (BA)": "BA", "JPMorgan Chase & Co. (JPM)": "JPM", "Visa Inc. (V)": "V", "Mastercard Incorporated (MA)": "MA", "PayPal Holdings, Inc. (PYPL)": "PYPL", "Coinbase Global, Inc. (COIN)": "COIN", "NIO Inc. (NIO)": "NIO", "Palantir Technologies Inc. (PLTR)": "PLTR", "Intel Corporation (INTC)": "INTC", "Taiwan Semiconductor Manufacturing (TSM)": "TSM", "Broadcom Inc. (AVGO)": "AVGO", "Oracle Corporation (ORCL)": "ORCL", "Salesforce, Inc. (CRM)": "CRM", "Adobe Inc. (ADBE)": "ADBE", "Cisco Systems, Inc. (CSCO)": "CSCO", "QUALCOMM Incorporated (QCOM)": "QCOM", "Texas Instruments Incorporated (TXN)": "TXN", "Micron Technology, Inc. (MU)": "MU", "Applied Materials, Inc. (AMAT)": "AMAT", "ASML Holding N.V. (ASML)": "ASML", "Arm Holdings plc (ARM)": "ARM", "Super Micro Computer, Inc. (SMCI)": "SMCI", "Dell Technologies Inc. (DELL)": "DELL", "HP Inc. (HPQ)": "HPQ", "International Business Machines (IBM)": "IBM", "SAP SE (SAP)": "SAP", "Shopify Inc. (SHOP)": "SHOP", "Uber Technologies, Inc. (UBER)": "UBER", "Lyft, Inc. (LYFT)": "LYFT", "Airbnb, Inc. (ABNB)": "ABNB", "Booking Holdings Inc. (BKNG)": "BKNG", "The Walt Disney Company (DIS)": "DIS", "Comcast Corporation (CMCSA)": "CMCSA", "AT&T Inc. (T)": "T", "Verizon Communications Inc. (VZ)": "VZ", "T-Mobile US, Inc. (TMUS)": "TMUS", "The Coca-Cola Company (KO)": "KO", "PepsiCo, Inc. (PEP)": "PEP", "McDonald's Corporation (MCD)": "MCD", "Starbucks Corporation (SBUX)": "SBUX", "NIKE, Inc. (NKE)": "NKE", "Lululemon Athletica Inc. (LULU)": "LULU", "Walmart Inc. (WMT)": "WMT", "Costco Wholesale Corporation (COST)": "COST", "Target Corporation (TGT)": "TGT", "The Home Depot, Inc. (HD)": "HD", "Lowe's Companies, Inc. (LOW)": "LOW", "The Procter & Gamble Company (PG)": "PG", "Johnson & Johnson (JNJ)": "JNJ", "Pfizer Inc. (PFE)": "PFE", "Merck & Co., Inc. (MRK)": "MRK", "AbbVie Inc. (ABBV)": "ABBV", "Eli Lilly and Company (LLY)": "LLY", "UnitedHealth Group Incorporated (UNH)": "UNH", "CVS Health Corporation (CVS)": "CVS", "Thermo Fisher Scientific Inc. (TMO)": "TMO", "Gilead Sciences, Inc. (GILD)": "GILD", "Bristol-Myers Squibb Company (BMY)": "BMY", "Amgen Inc. (AMGN)": "AMGN", "Moderna, Inc. (MRNA)": "MRNA", "Alibaba Group Holding Limited (BABA)": "BABA", "JD.com, Inc. (JD)": "JD", "PDD Holdings Inc. (PDD)": "PDD", "Baidu, Inc. (BIDU)": "BIDU", "Sony Group Corporation (SONY)": "SONY", "Spotify Technology S.A. (SPOT)": "SPOT", "Roblox Corporation (RBLX)": "RBLX", "Snap Inc. (SNAP)": "SNAP", "Pinterest, Inc. (PINS)": "PINS", "Datadog, Inc. (DDOG)": "DDOG", "CrowdStrike Holdings, Inc. (CRWD)": "CRWD", "Palo Alto Networks, Inc. (PANW)": "PANW", "Zscaler, Inc. (ZS)": "ZS", "Cloudflare, Inc. (NET)": "NET", "Snowflake Inc. (SNOW)": "SNOW", "MongoDB, Inc. (MDB)": "MDB", "Atlassian Corporation (TEAM)": "TEAM", "Workday, Inc. (WDAY)": "WDAY", "ServiceNow, Inc. (NOW)": "NOW", "Intuit Inc. (INTU)": "INTU", "Autodesk, Inc. (ADSK)": "ADSK", "Bank of America Corporation (BAC)": "BAC", "Wells Fargo & Company (WFC)": "WFC", "Citigroup Inc. (C)": "C", "The Goldman Sachs Group, Inc. (GS)": "GS", "Morgan Stanley (MS)": "MS", "The Charles Schwab Corporation (SCHW)": "SCHW", "BlackRock, Inc. (BLK)": "BLK", "American Express Company (AXP)": "AXP", "Berkshire Hathaway Inc. (BRK-B)": "BRK-B", "Exxon Mobil Corporation (XOM)": "XOM", "Chevron Corporation (CVX)": "CVX", "ConocoPhillips (COP)": "COP", "Schlumberger Limited (SLB)": "SLB", "Occidental Petroleum Corporation (OXY)": "OXY", "Caterpillar Inc. (CAT)": "CAT", "Deere & Company (DE)": "DE", "GE Aerospace (GE)": "GE", "Honeywell International Inc. (HON)": "HON", "Lockheed Martin Corporation (LMT)": "LMT", "RTX Corporation (RTX)": "RTX", "Northrop Grumman Corporation (NOC)": "NOC", "United Parcel Service, Inc. (UPS)": "UPS", "FedEx Corporation (FDX)": "FDX", "Union Pacific Corporation (UNP)": "UNP", "Ford Motor Company (F)": "F", "General Motors Company (GM)": "GM", "Rivian Automotive, Inc. (RIVN)": "RIVN", "Lucid Group, Inc. (LCID)": "LCID",
         },
     },
 }
@@ -195,17 +184,22 @@ async def _fetch_yfinance_candles(ticker: str, timeframe: str) -> list[dict]:
 
 
 async def _fetch_multi_exchange_candles(symbol: str, timeframe: str) -> tuple[list[dict], list[str]]:
-    """Загружает свечи с нескольких бирж параллельно."""
+    """Загружает свечи только с бирж, выбранных в настройках."""
+    from app.settings_store import get_enabled_exchanges
     interval_map = {
         "1m": "1m", "5m": "5m", "15m": "15m", "30m": "30m",
         "1h": "1h", "4h": "1h", "1d": "1d",
     }
     interval = interval_map.get(timeframe, "5m")
-    exchanges = [
-        ("Binance", "https://api.binance.com/api/v3/klines", "{sym}USDT"),
-        ("Bybit", "https://api.bybit.com/v5/market/kline", "{sym}USDT"),
-        ("OKX", "https://www.okx.com/api/v5/market/candles", "{sym}-USDT"),
+    enabled = {ex.lower() for ex in get_enabled_exchanges()}
+    all_sources = [
+        ("binance", "Binance", "https://api.binance.com/api/v3/klines", "{sym}USDT"),
+        ("bybit", "Bybit", "https://api.bybit.com/v5/market/kline", "{sym}USDT"),
+        ("okx", "OKX", "https://www.okx.com/api/v5/market/candles", "{sym}-USDT"),
     ]
+    sources = [(name, url, pat) for ex_id, name, url, pat in all_sources if ex_id in enabled]
+    if not sources:
+        return [], []
 
     async def _fetch_one(name: str, url: str, pattern: str):
         sym = pattern.format(sym=symbol)
@@ -243,7 +237,7 @@ async def _fetch_multi_exchange_candles(symbol: str, timeframe: str) -> tuple[li
         except Exception:
             return name, []
 
-    results = await asyncio.gather(*[_fetch_one(n, u, p) for n, u, p in exchanges])
+    results = await asyncio.gather(*[_fetch_one(n, u, p) for n, u, p in sources])
     active_exchanges = []
     primary_candles = []
     for name, candles in results:
@@ -377,6 +371,10 @@ async def analyze_chart(raw: bytes, timeframe: str = "Авто", exchange: str =
 
             if not asset_query:
                 return [], None
+            if exch["type"] == "crypto" and exch_key not in ("binance", "bybit", "okx"):
+                # Не подменяем выбранную биржу другой — контекст просто не грузим.
+                if exch_key not in ("auto",):
+                    return [], None
             fetch_exchange = exch_key if exch["type"] == "crypto" and exch_key in ("binance", "bybit", "okx") else "binance"
             market = "perp" if fetch_exchange == exch_key else "spot"
             candles = await fetch_candles_for_platform(asset_query, pref_tf, fetch_exchange, market=market)

@@ -715,8 +715,10 @@ class TradeSphereApp:
         page = self._new_page("chart")
         body = self._panel(page, "> АНАЛИЗ ГРАФИКА")
 
-        self.exchange_labels = {self._loc(v["label"]): k for k, v in core.EXCHANGE_PROFILES.items()}
-        self.analysis_exchange_var = tk.StringVar(value=self._loc("Авто"))
+        self.analysis_exchange_labels = self._analysis_exchange_choices()
+        self.analysis_exchange_var = tk.StringVar(
+            value=next(iter(self.analysis_exchange_labels), self._loc("Авто"))
+        )
         self.analysis_tf_var = tk.StringVar(value="Авто")
         self.analysis_prefs_var = tk.StringVar()
         self.analysis_kb_var = tk.BooleanVar(value=True)
@@ -745,9 +747,10 @@ class TradeSphereApp:
         form = tk.Frame(body, bg=PANEL)
         form.pack(fill="x")
         self._field_label(form, "Биржа / платформа").grid(row=0, column=0, sticky="w", padx=(0, 10))
-        self._combobox(form, self.analysis_exchange_var, list(self.exchange_labels.keys())).grid(
-            row=1, column=0, sticky="ew", padx=(0, 12),
+        self.analysis_exchange_cb = self._combobox(
+            form, self.analysis_exchange_var, list(self.analysis_exchange_labels.keys()),
         )
+        self.analysis_exchange_cb.grid(row=1, column=0, sticky="ew", padx=(0, 12))
         self._field_label(form, "Таймфрейм").grid(row=0, column=1, sticky="w", padx=(0, 10))
         self._combobox(form, self.analysis_tf_var, core.TF_OPTIONS, width=12).grid(
             row=1, column=1, sticky="ew", padx=(0, 12),
@@ -927,7 +930,9 @@ class TradeSphereApp:
         self.analysis_status.configure(
             text=self._loc("Отправляю скриншот в AI..."), fg=YELLOW,
         )
-        exchange = self.exchange_labels.get(self.analysis_exchange_var.get(), "auto")
+        exchange = self.analysis_exchange_labels.get(
+            self.analysis_exchange_var.get(), "auto"
+        )
         coro = core.analyze_chart(
             raw,
             timeframe=self.analysis_tf_var.get(),
@@ -999,7 +1004,10 @@ class TradeSphereApp:
         self.signal_category_var = tk.StringVar(value=self._loc("Крипта"))
         self.signal_pair_var = tk.StringVar()
         self.signal_tf_var = tk.StringVar(value="5m")
-        self.signal_exchange_var = tk.StringVar(value=self._loc("Авто"))
+        self.signal_exchange_labels = self._signal_exchange_choices()
+        self.signal_exchange_var = tk.StringVar(
+            value=next(iter(self.signal_exchange_labels), self._loc("Авто"))
+        )
 
         form = tk.Frame(body, bg=PANEL)
         form.pack(fill="x")
@@ -1021,9 +1029,10 @@ class TradeSphereApp:
         ).grid(row=1, column=2, sticky="ew", padx=(0, 12))
 
         self._field_label(form, "Биржа / платформа").grid(row=0, column=3, sticky="w", padx=(0, 10))
-        self._combobox(
-            form, self.signal_exchange_var, list(self.exchange_labels.keys()), width=18,
-        ).grid(row=1, column=3, sticky="ew")
+        self.signal_exchange_cb = self._combobox(
+            form, self.signal_exchange_var, list(self.signal_exchange_labels.keys()), width=18,
+        )
+        self.signal_exchange_cb.grid(row=1, column=3, sticky="ew")
         form.columnconfigure(1, weight=1)
         self._refresh_signal_pairs()
 
@@ -1051,7 +1060,9 @@ class TradeSphereApp:
         if not symbol:
             self._warn("TradeSphere", "Выберите актив")
             return
-        exchange = self.exchange_labels.get(self.signal_exchange_var.get(), "auto")
+        exchange = self.signal_exchange_labels.get(
+            self.signal_exchange_var.get(), "auto"
+        )
         coro = core.get_signal(
             symbol, category=category,
             timeframe=self.signal_tf_var.get(), exchange=exchange,
@@ -1073,13 +1084,18 @@ class TradeSphereApp:
             text="Выберите категорию и задайте вопрос или перечислите активы. Пример: «ETH, SOL, AVAX».",
             bg=PANEL, fg=DIM, font=(FONT_UI, 9),
         ).pack(anchor="w", pady=(0, 10))
-        self.rec_category_var = tk.StringVar(value="crypto")
+        self.rec_category_labels = {
+            self._loc("Криптовалюты"): "crypto",
+            self._loc("Акции"): "stocks",
+            "NFT": "nft",
+        }
+        self.rec_category_var = tk.StringVar(value=next(iter(self.rec_category_labels)))
         self.rec_query_var = tk.StringVar()
         form = tk.Frame(body, bg=PANEL)
         form.pack(fill="x")
         self._field_label(form, "Категория").grid(row=0, column=0, sticky="w", padx=(0, 10))
         self._combobox(
-            form, self.rec_category_var, ["crypto", "stocks", "nft"], width=12,
+            form, self.rec_category_var, list(self.rec_category_labels.keys()), width=14,
         ).grid(row=1, column=0, sticky="ew", padx=(0, 12))
         self._field_label(form, "Запрос").grid(row=0, column=1, sticky="w", padx=(0, 10))
         self._entry(form, self.rec_query_var, width=60).grid(row=1, column=1, sticky="ew")
@@ -1096,7 +1112,7 @@ class TradeSphereApp:
         if not self._require_ai():
             return
         coro = core.get_recommend(
-            category=self.rec_category_var.get(),
+            category=self.rec_category_labels.get(self.rec_category_var.get(), "crypto"),
             query=self.rec_query_var.get().strip(),
         )
         self._run(
@@ -1402,7 +1418,6 @@ class TradeSphereApp:
         self.set_key_var = tk.StringVar()
         self.set_base_var = tk.StringVar()
         self.set_clear_key_var = tk.BooleanVar(value=False)
-        self.set_exchanges_vars: dict[str, tk.BooleanVar] = {}
 
         grid = tk.Frame(ai_body, bg=PANEL)
         grid.pack(fill="x")
@@ -1623,25 +1638,27 @@ class TradeSphereApp:
         )
         self.news_result_label.pack(fill="x", pady=(10, 0))
 
-        ex_body = self._panel(inner, "🏦 БИРЖИ")
+        ex_body = self._panel(inner, "🏦 БИРЖА")
         tk.Label(
             ex_body,
-            text="Биржи для сравнения цен и сигналов (публичные API, ключи не нужны).",
-            bg=PANEL, fg=DIM, font=(FONT_UI, 9),
+            text=(
+                "Выберите одну биржу — она будет использоваться исключительно везде "
+                "(сигналы, сравнение цен, анализ графика), или «Все биржи»."
+            ),
+            bg=PANEL, fg=DIM, font=(FONT_UI, 9), wraplength=980, justify="left",
         ).pack(anchor="w", pady=(0, 10))
-        checks = tk.Frame(ex_body, bg=PANEL)
-        checks.pack(fill="x")
-        for idx, ex in enumerate(settings_store.AVAILABLE_EXCHANGES):
-            var = tk.BooleanVar(value=True)
-            self.set_exchanges_vars[ex] = var
-            ttk.Checkbutton(
-                checks, text=EXCHANGE_LABELS.get(ex, ex), variable=var,
-            ).grid(row=idx // 4, column=idx % 4, sticky="w", padx=(0, 22), pady=4)
-        controls2 = tk.Frame(ex_body, bg=PANEL)
-        controls2.pack(fill="x", pady=(10, 0))
-        self._button(controls2, "СОХРАНИТЬ БИРЖИ", self._save_exchanges, primary=True).pack(
-            side="left",
+        self.exchange_select_var = tk.StringVar()
+        self.exchange_select_cb = self._combobox(
+            ex_body, self.exchange_select_var,
+            [self._loc("Все биржи")] + [
+                EXCHANGE_LABELS.get(ex, ex) for ex in settings_store.AVAILABLE_EXCHANGES
+            ],
+            width=24,
         )
+        self.exchange_select_cb.pack(anchor="w", pady=(0, 10))
+        self._button(
+            ex_body, "СОХРАНИТЬ БИРЖУ", self._save_exchanges, primary=True,
+        ).pack(anchor="w")
 
     def _paste_key(self) -> None:
         clean = self._clean_clipboard_text(self._get_clipboard_text(), sanitize_key=True)
@@ -1784,21 +1801,81 @@ class TradeSphereApp:
 
         self.bridge.submit(ai_providers.fetch_provider_models(), _ok, _err)
 
-    def _load_exchanges_state(self) -> None:
+    def _analysis_exchange_choices(self) -> dict:
         enabled = set(settings_store.get_enabled_exchanges())
-        for ex, var in self.set_exchanges_vars.items():
-            var.set(ex in enabled)
+        choices: dict[str, str] = {}
+        if len(enabled) > 1:
+            choices[self._loc("Авто")] = "auto"
+        for key, prof in core.EXCHANGE_PROFILES.items():
+            if key == "auto":
+                continue
+            if prof["type"] == "crypto":
+                if key in enabled:
+                    choices[self._loc(prof["label"])] = key
+            else:
+                choices[self._loc(prof["label"])] = key
+        return choices
+
+    def _signal_exchange_choices(self) -> dict:
+        enabled = set(settings_store.get_enabled_exchanges())
+        choices: dict[str, str] = {}
+        if len(enabled) > 1:
+            choices[self._loc("Авто")] = "auto"
+        for ex in settings_store.AVAILABLE_EXCHANGES:
+            if ex in enabled:
+                choices[EXCHANGE_LABELS.get(ex, ex)] = ex
+        if not choices:
+            choices[self._loc("Авто")] = "auto"
+        return choices
+
+    def _refresh_exchange_choices(self) -> None:
+        self.analysis_exchange_labels = self._analysis_exchange_choices()
+        if hasattr(self, "analysis_exchange_cb"):
+            self.analysis_exchange_cb.configure(
+                values=list(self.analysis_exchange_labels.keys()),
+            )
+            if self.analysis_exchange_var.get() not in self.analysis_exchange_labels:
+                self.analysis_exchange_var.set(
+                    next(iter(self.analysis_exchange_labels), self._loc("Авто"))
+                )
+        self.signal_exchange_labels = self._signal_exchange_choices()
+        if hasattr(self, "signal_exchange_cb"):
+            self.signal_exchange_cb.configure(
+                values=list(self.signal_exchange_labels.keys()),
+            )
+            if self.signal_exchange_var.get() not in self.signal_exchange_labels:
+                self.signal_exchange_var.set(
+                    next(iter(self.signal_exchange_labels), self._loc("Авто"))
+                )
+
+    def _load_exchanges_state(self) -> None:
+        enabled = list(settings_store.get_enabled_exchanges())
+        if len(enabled) == 1:
+            self.exchange_select_var.set(EXCHANGE_LABELS.get(enabled[0], enabled[0]))
+        else:
+            self.exchange_select_var.set(self._loc("Все биржи"))
+        self._refresh_exchange_choices()
 
     def _save_exchanges(self) -> None:
-        selected = [ex for ex, var in self.set_exchanges_vars.items() if var.get()]
+        selected_label = self.exchange_select_var.get()
+        if selected_label == self._loc("Все биржи"):
+            selected = list(settings_store.AVAILABLE_EXCHANGES)
+        else:
+            selected = [
+                ex for ex in settings_store.AVAILABLE_EXCHANGES
+                if EXCHANGE_LABELS.get(ex, ex) == selected_label
+            ]
         try:
             settings_store.set_enabled_exchanges(selected)
         except ValueError as exc:
             self._error("TradeSphere", str(exc))
             return
-        self.set_result_label.configure(
-            text=self._loc(f"Биржи сохранены. Активных: {len(selected)}."), fg=GREEN,
-        )
+        self._refresh_exchange_choices()
+        if len(selected) == 1:
+            msg = f"Выбрана биржа: {EXCHANGE_LABELS.get(selected[0], selected[0])} — используется только она."
+        else:
+            msg = f"Выбраны все биржи: {len(selected)}."
+        self.set_result_label.configure(text=self._loc(msg), fg=GREEN)
 
     # ─── VISION · АНАЛИЗ СКРИНШОТОВ ────────────────────────
     def _vision_model_display(self, provider: dict, model_id: str) -> str:

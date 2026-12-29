@@ -94,9 +94,13 @@ async def fetch_ohlcv(symbol: str, interval: str = "5m", limit: int = 100) -> li
 
 
 async def fetch_candles_for_analysis(symbol: str, timeframe: str = "auto") -> list[dict]:
-    """Загружает свечи, оптимальные для заданного таймфрейма."""
+    """Загружает свечи с выбранной в настройках биржи (только с неё)."""
     interval, limit = TF_MAP.get(timeframe, ("5m", 100))
-    return await fetch_ohlcv(symbol, interval, limit)
+    enabled = list(get_enabled_exchanges())
+    exchange = enabled[0] if enabled else "binance"
+    if exchange in ("binance", "bybit", "okx"):
+        return await fetch_ohlcv_exchange(symbol, interval, limit, exchange, market="spot")
+    return []
 
 
 # ─── Мультибиржевой фетчер (Binance / Bybit / OKX) ───────────
@@ -148,7 +152,7 @@ async def fetch_ohlcv_exchange(symbol: str, interval: str = "5m", limit: int = 1
                       "interval": BYBIT_INTERVALS.get(interval, "5"), "limit": limit}
             async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status != 200:
-                    return await fetch_ohlcv(symbol, interval, limit)
+                    return []
                 raw = await resp.json()
             rows = (raw.get("result") or {}).get("list") or []
             candles = [{
@@ -164,7 +168,7 @@ async def fetch_ohlcv_exchange(symbol: str, interval: str = "5m", limit: int = 1
                       "bar": OKX_INTERVALS.get(interval, "5m"), "limit": limit}
             async with session.get(url, params=params, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                 if resp.status != 200:
-                    return await fetch_ohlcv(symbol, interval, limit)
+                    return []
                 raw = await resp.json()
             rows = raw.get("data") or []
             candles = [{
@@ -173,12 +177,12 @@ async def fetch_ohlcv_exchange(symbol: str, interval: str = "5m", limit: int = 1
             } for k in rows if len(k) >= 6]
             candles.reverse()  # OKX тоже новые первыми
         else:
-            return await fetch_ohlcv(symbol, interval, limit)
+            # Другие биржи не подменяем Binance — иначе выбор биржи
+            # в настройках перестаёт быть эксклюзивным.
+            return []
     except Exception:
-        return await fetch_ohlcv(symbol, interval, limit)
+        return []
 
-    if not candles:
-        return await fetch_ohlcv(symbol, interval, limit)
     return candles
 
 
