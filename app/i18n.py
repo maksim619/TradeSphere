@@ -175,6 +175,26 @@ EN: dict[str, str] = {
     "Модель": "Model",
     "Vision-модель (скриншоты)": "Vision model (screenshots)",
     "API-ключ": "API key",
+    "API-ключ Vision": "Vision API key",
+    "Vision-провайдер": "Vision provider",
+    "Vision-модель (только для скриншотов)": "Vision model (screenshots only)",
+    "Удалить ключ Vision": "Delete Vision key",
+    "СОХРАНИТЬ VISION": "SAVE VISION",
+    "ПРОВЕРИТЬ VISION": "TEST VISION",
+    "Отдельный раздел и отдельный API-ключ только для анализа скриншотов. Здесь только модели с поддержкой изображений (Vision). Для OpenRouter доступны бесплатные модели с пометкой FREE.":
+        "Separate section and separate API key for screenshot analysis only. Only image-capable (Vision) models are listed here. OpenRouter provides free models marked FREE.",
+    "Vision для скриншотов не настроена. Откройте НАСТРОЙКИ → VISION · АНАЛИЗ СКРИНШОТОВ, выберите модель и вставьте API-ключ.":
+        "Vision for screenshots is not configured. Open SETTINGS → VISION · SCREENSHOT ANALYSIS, choose a model and paste the API key.",
+    "Vision не настроена — откройте НАСТРОЙКИ": "Vision is not configured — open SETTINGS",
+    "Настройки Vision сохранены.": "Vision settings saved.",
+    "Сохранено, но ключ Vision не настроен.": "Saved, but Vision key is not configured.",
+    "Проверяю подключение Vision...": "Testing Vision connection...",
+    "Vision-подключение установлено.": "Vision connection established.",
+    "Ключ Vision удалён.": "Vision key deleted.",
+    "Буфер обмена пуст — скопируйте API-ключ Vision и нажмите «ВСТАВИТЬ».":
+        "Clipboard is empty — copy the Vision API key and click PASTE.",
+    "OpenRouter: бесплатные vision-модели (FREE): google/gemma-4-31b-it:free, google/gemma-4-26b-a4b-it:free, nvidia/nemotron-3.5-super-vl:free, openrouter/free и другие. Ключ: openrouter.ai/keys":
+        "OpenRouter: free vision models (FREE): google/gemma-4-31b-it:free, google/gemma-4-26b-a4b-it:free, nvidia/nemotron-3.5-super-vl:free, openrouter/free and more. Key: openrouter.ai/keys",
     "ВСТАВИТЬ": "PASTE",
     "ПРОБЕЛ": "SPACE",
     "СКРЫТЬ": "HIDE",
@@ -393,6 +413,10 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
      r"News settings saved. Active services: \1."),
     (re.compile(r"^Добавлено: (.+) \((\d+) фрагментов\)$"), r"Added: \1 (\2 chunks)"),
     (re.compile(r"^Источников в базе: (\d+)$"), r"Sources in knowledge base: \1"),
+    (re.compile(r"^Ключ Vision вставлен из буфера \((\d+) символов\)\. Нажмите «СОХРАНИТЬ VISION»\.$"),
+     r"Vision key pasted from clipboard (\1 characters). Click SAVE VISION."),
+    (re.compile(r"^Сохранённый ключ Vision: (.*)$"), r"Saved Vision key: \1"),
+    (re.compile(r"^Введите API-ключ Vision \((.*)$"), r"Enter Vision API key (\1"),
     (re.compile(r"^Ошибка: (.+)$"), r"Error: \1"),
     (re.compile(r"^ОШИБКА: (.+)$"), r"ERROR: \1"),
     (re.compile(r"^Не удалось принять изображение: (.+)$"), r"Could not accept image: \1"),
@@ -413,6 +437,15 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
 ]
 
 _SUBSTITUTIONS: list[tuple[str, str]] = [
+    ("АНАЛИЗ СКРИНШОТОВ", "SCREENSHOT ANALYSIS"),
+    ("используется основной API-ключ", "uses main API key"),
+    ("ключ из .env", "key from .env"),
+    ("Модель не поддерживает анализ изображений", "Model does not support image analysis"),
+    ("Провайдер не поддерживает анализ изображений", "Provider does not support image analysis"),
+    ("Vision-модель", "Vision model"),
+    ("Vision-провайдер", "Vision provider"),
+    ("API-ключ Vision", "Vision API key"),
+    ("ключ Vision", "Vision key"),
     ("[макс", "[max"),
     ("макс", "max"),
     ("выбрана", "selected"),

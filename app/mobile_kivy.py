@@ -697,6 +697,7 @@ class TradeSphereAndroidApp(App):
             self._translate_widget_tree(page_scroll)
         self._update_page_layout()
         self._load_ai_state()
+        self._load_vision_state()
         self._load_news_state()
         self._load_exchanges_state()
         self._refresh_knowledge()
@@ -1338,7 +1339,14 @@ class TradeSphereAndroidApp(App):
         if not self._image_path:
             self._popup_message("TradeSphere", "Выберите скриншот графика")
             return
-        if not self._require_ai():
+        vision_cfg = ai_providers.get_vision_config()
+        if not vision_cfg.get("configured"):
+            self._popup_message(
+                "TradeSphere",
+                "Vision для скриншотов не настроена. Откройте НАСТРОЙКИ → "
+                "VISION · АНАЛИЗ СКРИНШОТОВ, выберите модель и вставьте API-ключ.",
+            )
+            self._switch_page("settings")
             return
         try:
             raw = Path(self._image_path).read_bytes()
@@ -1704,7 +1712,6 @@ class TradeSphereAndroidApp(App):
         self.set_provider_sp = DarkSpinner(text="", values=[])
         self.set_model_sp = DarkSpinner(text="", values=[])
         self.set_model_input = NeonInput(hint_text=self._loc("модель"))
-        self.set_vision_sp = DarkSpinner(text="", values=[""])
         self.set_key_input = NeonInput(password=True, hint_text=self._loc("API-ключ"))
         self.set_base_input = NeonInput(hint_text="https://api.example.com/v1")
         self.set_clear_cb = DarkCheckBox(active=False)
@@ -1712,7 +1719,6 @@ class TradeSphereAndroidApp(App):
         panel.body.add_widget(self._field("Нейросеть / провайдер", self.set_provider_sp))
         panel.body.add_widget(self._field("Модель", self.set_model_sp))
         panel.body.add_widget(self._field("Модель (можно ввести вручную)", self.set_model_input))
-        panel.body.add_widget(self._field("Vision-модель (скриншоты)", self.set_vision_sp))
 
         key_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
         key_box.bind(minimum_height=key_box.setter("height"))
@@ -1750,6 +1756,55 @@ class TradeSphereAndroidApp(App):
 
         self.set_provider_sp.bind(text=self._on_provider_change)
         self.set_model_sp.bind(text=self._on_model_spin)
+
+        # ─── VISION · АНАЛИЗ СКРИНШОТОВ (отдельный ключ и vision-модели) ───
+        vision_panel = Panel("👁 VISION · АНАЛИЗ СКРИНШОТОВ")
+        vision_panel.body.add_widget(self._wrap_label(self._loc(
+            "Отдельный раздел и API-ключ только для анализа скриншотов. "
+            "Только модели с поддержкой изображений (Vision). "
+            "У OpenRouter есть бесплатные модели с пометкой FREE."
+        ), DIM, 11))
+        self.set_vision_provider_sp = DarkSpinner(text="", values=[])
+        self.set_vision_model_sp = DarkSpinner(text="", values=[])
+        self.set_vision_key_input = NeonInput(password=True, hint_text=self._loc("API-ключ Vision"))
+        self.set_vision_clear_cb = DarkCheckBox(active=False)
+        self._vision_provider_by_label = {}
+        self._vision_state = {}
+        self.set_vision_provider_sp.bind(
+            text=lambda sp, t: self._on_vision_provider_change(sp, t)
+        )
+        vision_panel.body.add_widget(self._field("Vision-провайдер", self.set_vision_provider_sp))
+        vision_panel.body.add_widget(self._field("Vision-модель (только для скриншотов)", self.set_vision_model_sp))
+        vision_key_box = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(3))
+        vision_key_box.bind(minimum_height=vision_key_box.setter("height"))
+        vision_key_box.add_widget(self._header_label(self._loc("API-ключ Vision").upper(), DIM, 10, True))
+        vision_key_box.add_widget(self.set_vision_key_input)
+        vision_key_row = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(8))
+        vision_paste = NeonButton(text="ВСТАВИТЬ")
+        vision_clear = NeonButton(text="ОЧИСТИТЬ", danger=True)
+        vision_paste.bind(on_press=lambda *_: self._paste_vision_key())
+        vision_clear.bind(on_press=lambda *_: self._clear_vision_key())
+        vision_key_row.add_widget(vision_paste)
+        vision_key_row.add_widget(vision_clear)
+        vision_key_box.add_widget(vision_key_row)
+        vision_panel.body.add_widget(vision_key_box)
+        vision_clear_row = BoxLayout(size_hint_y=None, height=dp(34), spacing=dp(8))
+        vision_clear_row.add_widget(self.set_vision_clear_cb)
+        vision_clear_row.add_widget(self._header_label(self._loc("Удалить ключ Vision"), TEXT, 11))
+        vision_panel.body.add_widget(vision_clear_row)
+        self.vision_desc_label = self._wrap_label("", DIM, 10)
+        vision_panel.body.add_widget(self.vision_desc_label)
+        self.vision_hint_label = self._wrap_label("", GREEN_DIM, 10)
+        vision_panel.body.add_widget(self.vision_hint_label)
+        save_vision_btn = NeonButton(text="СОХРАНИТЬ VISION", primary=True)
+        save_vision_btn.bind(on_press=lambda *_: self._save_vision_settings())
+        vision_panel.body.add_widget(save_vision_btn)
+        test_vision_btn = NeonButton(text="ПРОВЕРИТЬ VISION")
+        test_vision_btn.bind(on_press=lambda *_: self._test_vision())
+        vision_panel.body.add_widget(test_vision_btn)
+        self.vision_result_label = self._wrap_label("", DIM, 11)
+        vision_panel.body.add_widget(self.vision_result_label)
+        page.add_widget(vision_panel)
 
         # Новостные сервисы — компактно, как выбор нейросети
         news_panel = Panel("📰 НОВОСТНЫЕ СЕРВИСЫ")
@@ -1842,11 +1897,6 @@ class TradeSphereAndroidApp(App):
         self.set_model_sp.values = models
         self.set_model_sp.text = models[0] if models else ""
         self.set_model_input.text = models[0] if models else ""
-        self.set_vision_sp.values = [""] + models
-        auto_vision = next(
-            (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
-        )
-        self.set_vision_sp.text = auto_vision
         self.set_base_input.text = provider.get("base_url") or ""
         self.set_key_input.text = ""
         self._update_key_hint()
@@ -1867,11 +1917,6 @@ class TradeSphereAndroidApp(App):
         model = state.get("model") or (models[0] if models else "")
         self.set_model_sp.text = model
         self.set_model_input.text = model
-        self.set_vision_sp.values = [""] + models
-        vision = state.get("vision_model") or next(
-            (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
-        )
-        self.set_vision_sp.text = vision
         self.set_base_input.text = state.get("base_url") or provider.get("base_url") or ""
         self.set_clear_cb.active = False
         self._update_key_hint(state)
@@ -1957,7 +2002,6 @@ class TradeSphereAndroidApp(App):
         payload = {
             "provider": provider.get("id") or self.set_provider_sp.text,
             "model": (self.set_model_input.text or self.set_model_sp.text).strip(),
-            "vision_model": (self.set_vision_sp.text or "").strip(),
             "base_url": self.set_base_input.text.strip(),
         }
         key = self.set_key_input.text.strip()
@@ -2017,22 +2061,12 @@ class TradeSphereAndroidApp(App):
 
         def _ok(models: list[str]) -> None:
             selected = self.set_model_input.text.strip()
-            current_vision = self.set_vision_sp.text.strip()
-            provider = self._provider_by_label.get(self.set_provider_sp.text) or {}
             self.set_model_sp.values = models
             if selected and selected in models:
                 self.set_model_sp.text = selected
             elif models:
                 self.set_model_sp.text = models[0]
                 self.set_model_input.text = models[0]
-            self.set_vision_sp.values = [""] + models
-            if current_vision and current_vision in models:
-                self.set_vision_sp.text = current_vision
-            else:
-                auto = next(
-                    (m["id"] for m in provider.get("models") or [] if m.get("vision")), ""
-                )
-                self.set_vision_sp.text = auto
             self.set_result_label.text = self._loc(
                 f"Загружено моделей: {len(models)}. Выберите нужную и сохраните настройки."
             )
@@ -2043,6 +2077,162 @@ class TradeSphereAndroidApp(App):
             self.set_result_label.color = RED
 
         self.bridge.submit(ai_providers.fetch_provider_models(), _ok, _err)
+
+    # ─── VISION · АНАЛИЗ СКРИНШОТОВ ────────────────────────
+    def _vision_model_display(self, provider: dict, model_id: str) -> str:
+        for model in provider.get("models") or []:
+            if model["id"] == model_id:
+                return model.get("label") or model["id"]
+        models = provider.get("models") or []
+        if models:
+            return models[0].get("label") or models[0]["id"]
+        return model_id
+
+    def _vision_model_id(self, provider: dict, display_or_id: str) -> str:
+        raw = (display_or_id or "").strip()
+        for model in provider.get("models") or []:
+            if raw in (model["id"], model.get("label")):
+                return model["id"]
+        return raw
+
+    def _load_vision_state(self) -> None:
+        state = ai_providers.vision_settings_state()
+        self._vision_state = state
+        providers = state.get("providers") or []
+        self._vision_provider_by_label = {
+            self._loc(p["label"]): p for p in providers
+        }
+        labels = list(self._vision_provider_by_label.keys())
+        self.set_vision_provider_sp.values = labels
+        current_label = self._loc(state.get("provider_label") or (
+            providers[0]["label"] if providers else ""
+        ))
+        self.set_vision_provider_sp.text = current_label
+        provider = self._vision_provider_by_label.get(current_label) or {}
+        model_labels = [m.get("label") or m["id"] for m in provider.get("models") or []]
+        self.set_vision_model_sp.values = model_labels
+        self.set_vision_model_sp.text = self._vision_model_display(
+            provider, state.get("model") or ""
+        )
+        self.set_vision_key_input.text = ""
+        self.set_vision_clear_cb.active = False
+        self._update_vision_hint(state)
+
+    def _update_vision_hint(self, state: dict | None = None) -> None:
+        state = state or self._vision_state
+        provider = self._vision_provider_by_label.get(self.set_vision_provider_sp.text) or {}
+        required = provider.get("key_required", True)
+        if state.get("has_key") and state.get("provider") == provider.get("id"):
+            source = ""
+            if state.get("key_source") == "main":
+                source = " · используется основной API-ключ"
+            elif state.get("key_source") == "env":
+                source = " · ключ из .env"
+            text = (
+                f"Сохранённый ключ Vision: {state.get('api_key_masked', '')}{source} — "
+                "оставьте поле пустым, чтобы не менять"
+            )
+        elif required:
+            text = (
+                f"Введите API-ключ Vision ({provider.get('key_hint', 'API-ключ')}). "
+                f"Где получить: {provider.get('docs_url', '')}"
+            )
+        else:
+            text = "Ключ не требуется (локальный сервер)"
+        self.vision_hint_label.text = self._loc(text)
+        desc = ""
+        if provider.get("id") == "openrouter":
+            desc = (
+                "OpenRouter: бесплатные vision-модели (FREE): google/gemma-4-31b-it:free, "
+                "google/gemma-4-26b-a4b-it:free, nvidia/nemotron-3.5-super-vl:free, "
+                "openrouter/free и другие. Ключ: openrouter.ai/keys"
+            )
+        self.vision_desc_label.text = self._loc(desc)
+
+    def _on_vision_provider_change(self, spinner=None, text=None):
+        label = text or self.set_vision_provider_sp.text
+        provider = self._vision_provider_by_label.get(label)
+        if not provider:
+            return
+        models = provider.get("models") or []
+        model_labels = [m.get("label") or m["id"] for m in models]
+        self.set_vision_model_sp.values = model_labels
+        self.set_vision_model_sp.text = model_labels[0] if model_labels else ""
+        self.set_vision_key_input.text = ""
+        self.set_vision_clear_cb.active = False
+        self._update_vision_hint({})
+
+    def _paste_vision_key(self) -> None:
+        raw = self._read_clipboard_text()
+        clean = "".join(raw.strip().strip("\"'").split())
+        if not clean:
+            self.vision_result_label.text = self._loc(
+                "Буфер обмена пуст — скопируйте API-ключ Vision и нажмите «ВСТАВИТЬ»."
+            )
+            self.vision_result_label.color = YELLOW
+            return
+        self.set_vision_key_input.text = clean
+        self.set_vision_clear_cb.active = False
+        self.vision_result_label.text = self._loc(
+            f"Ключ Vision вставлен из буфера ({len(clean)} символов). Нажмите «СОХРАНИТЬ VISION»."
+        )
+        self.vision_result_label.color = GREEN
+
+    def _clear_vision_key(self) -> None:
+        try:
+            ai_providers.update_vision_settings({"clear_api_key": True})
+        except ValueError as exc:
+            self.vision_result_label.text = self._loc(f"Ошибка: {exc}")
+            self.vision_result_label.color = RED
+            return
+        self._load_vision_state()
+        self.vision_result_label.text = self._loc("Ключ Vision удалён.")
+        self.vision_result_label.color = YELLOW
+
+    def _save_vision_settings(self, silent: bool = False) -> bool:
+        provider = self._vision_provider_by_label.get(self.set_vision_provider_sp.text) or {}
+        payload = {
+            "provider": provider.get("id") or self.set_vision_provider_sp.text,
+            "model": self._vision_model_id(provider, self.set_vision_model_sp.text),
+        }
+        key = self.set_vision_key_input.text.strip()
+        if key:
+            payload["api_key"] = key
+        if self.set_vision_clear_cb.active:
+            payload["clear_api_key"] = True
+        try:
+            ai_providers.update_vision_settings(payload)
+        except ValueError as exc:
+            if not silent:
+                self.vision_result_label.text = self._loc(f"Ошибка: {exc}")
+                self.vision_result_label.color = RED
+            return False
+        self._load_vision_state()
+        configured = bool(self._vision_state.get("configured"))
+        self.vision_result_label.text = self._loc(
+            "Настройки Vision сохранены." if configured
+            else "Сохранено, но ключ Vision не настроен."
+        )
+        self.vision_result_label.color = GREEN if configured else YELLOW
+        return True
+
+    def _test_vision(self) -> None:
+        if not self._save_vision_settings(silent=True):
+            return
+        self.vision_result_label.text = self._loc("Проверяю подключение Vision...")
+        self.vision_result_label.color = YELLOW
+
+        def _ok(result: dict) -> None:
+            self.vision_result_label.text = self._loc(
+                result.get("message", "Vision-подключение установлено.")
+            )
+            self.vision_result_label.color = GREEN
+
+        def _err(exc: Exception) -> None:
+            self.vision_result_label.text = self._loc(f"Ошибка: {exc}")
+            self.vision_result_label.color = RED
+
+        self.bridge.submit(ai_providers.test_vision_connection(), _ok, _err)
 
     # ─── Настройки новостей ─────────────────────────────────
     def _load_news_state(self) -> None:

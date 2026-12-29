@@ -20,8 +20,12 @@ DEFAULT_PROVIDER = "deepseek"
 DEFAULT_TIMEOUT = 30
 
 
-def _m(model_id: str, vision: bool = False) -> dict:
-    return {"id": model_id, "label": model_id, "vision": vision}
+def _m(model_id: str, vision: bool = False, free: bool = False,
+       label: str | None = None) -> dict:
+    display = label or model_id
+    if free and "FREE" not in display:
+        display = f"{display} · FREE"
+    return {"id": model_id, "label": display, "vision": vision, "free": free}
 
 
 # Каталог нейросетей. api:
@@ -108,6 +112,15 @@ PROVIDERS: list[dict] = [
         "docs_url": "https://openrouter.ai/keys",
         "key_hint": "sk-or-...",
         "models": [
+            # Бесплатные vision-модели OpenRouter (тариф :free)
+            _m("google/gemma-4-31b-it:free", vision=True, free=True),
+            _m("google/gemma-4-26b-a4b-it:free", vision=True, free=True),
+            _m("nvidia/nemotron-3.5-super-vl:free", vision=True, free=True),
+            _m("nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", vision=True, free=True),
+            _m("particle-ai/particle-1:free", vision=True, free=True),
+            _m("openrouter/free", vision=True, free=True),
+            # Платные vision-модели OpenRouter
+            _m("deepseek/deepseek-v4.1-flash-1214", vision=True),
             _m("openai/gpt-4.1-mini", vision=True),
             _m("openai/gpt-4o", vision=True),
             _m("anthropic/claude-sonnet-4", vision=True),
@@ -434,6 +447,9 @@ _SETTING_KEYS = {
     "base_url": "ai_base_url",
     "model": "ai_model",
     "vision_model": "ai_vision_model",
+    "vision_provider": "ai_vision_provider",
+    "vision_api_key": "ai_vision_api_key",
+    "vision_base_url": "ai_vision_base_url",
 }
 
 
@@ -768,4 +784,198 @@ async def test_connection(config: dict | None = None) -> dict:
         "models_count": len(models),
         "models": models[:200],
         "message": f"Подключение к {provider['label']} установлено. Доступно моделей: {len(models)}.",
+    }
+
+
+
+# ═══════════════════════════════════════════════════════════════
+# VISION — отдельные настройки для анализа скриншотов
+# Только модели, поддерживающие изображения (включая бесплатные
+# vision-модели OpenRouter с суффиксом :free).
+# ═══════════════════════════════════════════════════════════════
+
+def _vision_models(provider: dict) -> list[dict]:
+    return [m for m in (provider.get("models") or []) if m.get("vision")]
+
+
+def vision_providers_catalog() -> list[dict]:
+    catalog = []
+    for p in PROVIDERS:
+        vmodels = _vision_models(p)
+        if not vmodels:
+            continue
+        catalog.append({
+            "id": p["id"],
+            "label": p["label"],
+            "api": p["api"],
+            "base_url": p["base_url"],
+            "key_required": p["key_required"],
+            "docs_url": p["docs_url"],
+            "key_hint": p["key_hint"],
+            "models": [dict(m) for m in vmodels],
+        })
+    return catalog
+
+
+VISION_PROVIDERS_BY_ID = {p["id"]: p for p in vision_providers_catalog()}
+
+
+def _default_vision_model(provider: dict) -> str:
+    vmodels = _vision_models(provider)
+    if not vmodels:
+        return ""
+    for m in vmodels:
+        if m.get("free"):
+            return m["id"]
+    return vmodels[0]["id"]
+
+
+def get_vision_config() -> dict:
+    """Конфигурация отдельного раздела VISION (анализ скриншотов)."""
+    main = get_ai_config()
+    vp_id = _setting("vision_provider").strip().lower()
+    provider = VISION_PROVIDERS_BY_ID.get(vp_id)
+    if provider is None:
+        main_provider = get_provider(main["provider"])
+        if _vision_models(main_provider):
+            provider = VISION_PROVIDERS_BY_ID[main_provider["id"]]
+        else:
+            provider = VISION_PROVIDERS_BY_ID["openrouter"]
+
+    vmodels = _vision_models(provider)
+    valid_ids = {m["id"] for m in vmodels}
+    model = _setting("vision_model")
+    if provider["id"] != main["provider"] and model == main.get("model"):
+        model = ""
+    if model not in valid_ids:
+        model = _default_vision_model(provider)
+    model_info = next((m for m in vmodels if m["id"] == model), None) or {}
+
+    vkey = _setting("vision_api_key")
+    key_source = "vision" if vkey else ""
+    if not vkey:
+        if provider["id"] == main["provider"]:
+            if main.get("api_key"):
+                vkey = main["api_key"]
+                key_source = "main"
+        else:
+            vkey = _env_key(provider)
+            if vkey:
+                key_source = "env"
+
+    base_url = _setting("vision_base_url")
+    if not base_url:
+        if provider["id"] == main["provider"] and main.get("base_url"):
+            base_url = main["base_url"]
+        else:
+            base_url = provider["base_url"]
+
+    configured = bool(vkey) or not provider.get("key_required", True)
+    configured = bool(configured and base_url and model)
+    return {
+        "provider": provider["id"],
+        "label": provider["label"],
+        "api": provider["api"],
+        "base_url": (base_url or "").rstrip("/"),
+        "api_key": vkey,
+        "key_source": key_source,
+        "model": model,
+        "model_label": model_info.get("label", model),
+        "vision_model": model,
+        "vision": True,
+        "free": bool(model_info.get("free")),
+        "effort": main.get("effort", ""),
+        "configured": configured,
+    }
+
+
+def vision_settings_state() -> dict:
+    config = get_vision_config()
+    provider = VISION_PROVIDERS_BY_ID.get(config["provider"]) or {}
+    main = get_ai_config()
+    return {
+        "provider": config["provider"],
+        "provider_label": config["label"],
+        "model": config["model"],
+        "model_label": config.get("model_label", config["model"]),
+        "api_key": "",
+        "has_key": bool(config["api_key"]),
+        "api_key_masked": mask_key(config["api_key"]),
+        "key_source": config["key_source"],
+        "key_required": provider.get("key_required", True),
+        "docs_url": provider.get("docs_url", ""),
+        "key_hint": provider.get("key_hint", "API-ключ"),
+        "base_url": config["base_url"],
+        "free": config.get("free", False),
+        "configured": config["configured"],
+        "same_as_main_provider": config["provider"] == main["provider"],
+        "providers": vision_providers_catalog(),
+    }
+
+
+def update_vision_settings(payload: dict[str, Any]) -> dict:
+    current = get_vision_config()
+    provider_id = str(payload.get("provider") or current["provider"]).strip().lower()
+    if provider_id not in VISION_PROVIDERS_BY_ID:
+        raise ValueError("Провайдер не поддерживает анализ изображений: " + provider_id)
+    provider = VISION_PROVIDERS_BY_ID[provider_id]
+    provider_changed = provider_id != current["provider"]
+    if payload.get("provider") is not None:
+        _save_setting("vision_provider", provider_id)
+
+    valid_models = {m["id"] for m in _vision_models(provider)}
+    raw_model = str(payload.get("model") or "").strip()
+    if raw_model:
+        raw_model = raw_model.replace(" · FREE", "").strip()
+        if raw_model in valid_models:
+            model = raw_model
+        else:
+            model = next(
+                (m["id"] for m in _vision_models(provider) if m.get("label") == raw_model),
+                "",
+            )
+            if not model:
+                raise ValueError(
+                    "Модель не поддерживает анализ изображений: " + raw_model
+                )
+    else:
+        model = _default_vision_model(provider)
+    _save_setting("vision_model", model)
+
+    new_key_saved = False
+    if payload.get("clear_api_key"):
+        _save_setting("vision_api_key", "")
+    elif "api_key" in payload and payload.get("api_key") is not None:
+        raw_key = str(payload["api_key"]).strip().strip("\"'")
+        raw_key = "".join(raw_key.split())
+        masked = mask_key(current["api_key"])
+        if raw_key and raw_key != masked and "****" not in raw_key:
+            _save_setting("vision_api_key", raw_key)
+            new_key_saved = True
+    if provider_changed and not new_key_saved and not payload.get("clear_api_key"):
+        _save_setting("vision_api_key", "")
+    if "base_url" in payload and payload.get("base_url") is not None:
+        _save_setting("vision_base_url", str(payload["base_url"]).strip())
+    return vision_settings_state()
+
+
+async def test_vision_connection() -> dict:
+    config = get_vision_config()
+    provider = VISION_PROVIDERS_BY_ID.get(config["provider"]) or get_provider(config["provider"])
+    if not config.get("api_key") and provider.get("key_required", True):
+        raise ValueError(
+            f"Не указан API-ключ для Vision ({provider['label']}). "
+            "Откройте НАСТРОЙКИ → VISION · АНАЛИЗ СКРИНШОТОВ и сохраните ключ."
+        )
+    models = await fetch_provider_models(config)
+    return {
+        "ok": True,
+        "provider": provider["id"],
+        "provider_label": provider["label"],
+        "model": config["model"],
+        "models_count": len(models),
+        "message": (
+            f"Vision-подключение к {provider['label']} установлено. "
+            f"Модель: {config['model']}. Доступно моделей: {len(models)}."
+        ),
     }

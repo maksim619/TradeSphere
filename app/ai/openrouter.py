@@ -111,6 +111,12 @@ def _gemini_url(base_url: str, model: str, api_key: str) -> str:
 def _require_configured(config: dict) -> None:
     provider = ai_providers.get_provider(config.get("provider"))
     if provider.get("key_required", True) and not config.get("api_key"):
+        if config.get("vision"):
+            raise AIClientError(
+                f"Не указан API-ключ для Vision ({provider['label']}). "
+                "Откройте «НАСТРОЙКИ» → «VISION · АНАЛИЗ СКРИНШОТОВ», "
+                "вставьте ключ и сохраните."
+            )
         raise AIClientError(
             f"Не указан API-ключ для {provider['label']}. "
             "Откройте раздел «НАСТРОЙКИ», выберите нейросеть и введите ключ."
@@ -349,7 +355,10 @@ async def _call_gemini(config: dict, system_prompt: str, user_text: str,
 async def call_openrouter(system_prompt: str, user_text: str, image_bytes: bytes | None = None,
                           max_tokens: int = 2600) -> str:
     """Главный вызов AI через выбранную в настройках нейросеть."""
-    config = ai_providers.get_ai_config()
+    config = (
+        ai_providers.get_vision_config() if image_bytes
+        else ai_providers.get_ai_config()
+    )
     _require_configured(config)
     api = config.get("api") or "openai"
     timeout = 300 if (image_bytes or max_tokens >= 2000) else 180
