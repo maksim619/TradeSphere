@@ -20,6 +20,8 @@ def _default_data_dir() -> str:
     env_dir = os.getenv("DATA_DIR", "").strip()
     if env_dir:
         return env_dir
+    if os.getenv("KIVY_BUILD", "").lower() == "ios" or sys.platform == "ios":
+        return os.path.join(os.path.expanduser("~/Documents"), "TradeSphere")
     mobile_dir = (
         os.getenv("ANDROID_PRIVATE", "").strip()
         or os.getenv("ANDROID_APP_PATH", "").strip()

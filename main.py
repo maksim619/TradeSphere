@@ -1,6 +1,6 @@
 # TradeSphere — точка входа.
 # Windows / Linux / macOS: настольный интерфейс Tkinter (app/main.py).
-# Android: мобильный интерфейс Kivy (app/mobile_kivy.py).
+# Android / iOS: мобильный интерфейс Kivy (app/mobile_kivy.py).
 # Запуск на ПК: python main.py
 
 import importlib
@@ -14,9 +14,10 @@ if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
 
 
-def is_android() -> bool:
+def is_mobile() -> bool:
     return (
-        sys.platform == "android"
+        sys.platform in ("android", "ios")
+        or os.environ.get("KIVY_BUILD", "").lower() in ("android", "ios")
         or "ANDROID_ARGUMENT" in os.environ
         or "ANDROID_PRIVATE" in os.environ
         or "P4A_BOOTSTRAP" in os.environ
@@ -32,6 +33,11 @@ def _write_crash_log(tb: str) -> None:
         candidates.append(Path(private) / "TradeSphere_error.txt")
     candidates.append(Path("/storage/emulated/0/Download/TradeSphere_error.txt"))
     candidates.append(Path("/sdcard/TradeSphere_error.txt"))
+    try:
+        candidates.append(Path.home() / "Documents" / "TradeSphere_error.txt")
+        candidates.append(Path.home() / "Documents" / "TradeSphere" / "TradeSphere_error.txt")
+    except Exception:
+        pass
     for target in candidates:
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -58,7 +64,7 @@ def _show_android_crash(tb: str) -> None:
         pass
 
 
-if is_android():
+if is_mobile():
     try:
         main = importlib.import_module("app.mobile_kivy").main
         main()

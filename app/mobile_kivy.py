@@ -71,6 +71,8 @@ def _load_env_file(path: Path) -> None:
 
 
 _load_env_file(_ROOT / ".env")
+if kivy_platform == "ios":
+    _load_env_file(Path.home() / "Documents" / "TradeSphere" / ".env")
 _data_env = os.getenv("ANDROID_PRIVATE") or os.getenv("APPDATA") or str(Path.home())
 _load_env_file(Path(_data_env) / ".env")
 if str(_ROOT) not in sys.path:
@@ -96,7 +98,7 @@ try:
 except Exception:
     pass
 
-if kivy_platform == "android":
+if kivy_platform in ("android", "ios"):
     from app.mobile_http import install_requests_shim
     install_requests_shim()
 
@@ -610,6 +612,10 @@ class TradeSphereAndroidApp(App):
         if private:
             candidates.append(Path(private) / "TradeSphere_error.txt")
         candidates.append(Path("/storage/emulated/0/Download/TradeSphere_error.txt"))
+        try:
+            candidates.append(Path.home() / "Documents" / "TradeSphere_error.txt")
+        except Exception:
+            pass
         for target in candidates:
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -1099,6 +1105,10 @@ class TradeSphereAndroidApp(App):
 
     # ─── Выбор файлов ───────────────────────────────────────
     def _initial_dir(self) -> str:
+        if kivy_platform == "ios":
+            docs = Path.home() / "Documents"
+            if docs.is_dir():
+                return str(docs)
         for path in (
             "/storage/emulated/0/Pictures/Screenshots",
             "/storage/emulated/0/DCIM/Screenshots",
@@ -1196,6 +1206,8 @@ class TradeSphereAndroidApp(App):
             private = os.getenv("ANDROID_PRIVATE", "").strip()
             if private:
                 return Path(private) / "cache"
+        if kivy_platform == "ios":
+            return Path.home() / "Documents" / "TradeSphere" / "cache"
         return Path(tempfile.gettempdir()) / "TradeSphere"
 
     def _open_android_gallery(self) -> bool:
@@ -1985,6 +1997,15 @@ class TradeSphereAndroidApp(App):
         CharSequence, на котором падает .encode() — поэтому читаем
         напрямую через ClipboardManager (jnius), с fallback на Kivy.
         """
+        if kivy_platform == "ios":
+            try:
+                from pyobjus import autoclass
+                pasteboard = autoclass("UIPasteboard").generalPasteboard()
+                value = pasteboard.string
+                if value is not None:
+                    return str(value)
+            except Exception:
+                pass
         if kivy_platform == "android":
             try:
                 from jnius import autoclass
