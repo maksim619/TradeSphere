@@ -843,7 +843,7 @@ class TradeSphereAndroidApp(App):
 
     # ─── Шапка и навигация ──────────────────────────────────
     def _build_header(self) -> BoxLayout:
-        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(92), spacing=0)
+        wrapper = BoxLayout(orientation="vertical", size_hint_y=None, height=dp(78), spacing=0)
         with wrapper.canvas.before:
             Color(*PANEL_2)
             self._hdr_bg = Rectangle(pos=wrapper.pos, size=wrapper.size)
@@ -851,17 +851,16 @@ class TradeSphereAndroidApp(App):
             pos=lambda w, p: setattr(self._hdr_bg, "pos", p),
             size=lambda w, s: setattr(self._hdr_bg, "size", s),
         )
-        # Row 1: компактный логотип в левом верхнем углу + название программы
+        # Верхняя строка: три полоски меню + название программы (без логотипа)
         top = BoxLayout(
-            orientation="horizontal", size_hint_y=None, height=dp(48),
-            padding=[dp(10), dp(6), dp(10), 0], spacing=dp(8),
+            orientation="horizontal", size_hint_y=None, height=dp(46),
+            padding=[dp(10), dp(6), dp(10), 0], spacing=dp(10),
         )
-        icon_path = asset_path("icon.png")
-        if icon_path.exists():
-            top.add_widget(Image(
-                source=str(icon_path), size_hint=(None, None), size=(dp(34), dp(34)),
-                fit_mode="contain",
-            ))
+        self.menu_button = MenuIconButton()
+        self.menu_button.bind(
+            on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
+        )
+        top.add_widget(self.menu_button)
         title_lbl = Label(
             text="TRADESPHERE", color=GREEN, bold=True, font_size=sp(16),
             halign="left", valign="middle",
@@ -875,16 +874,10 @@ class TradeSphereAndroidApp(App):
         self.status_label.bind(size=lambda l, s: setattr(l, "text_size", (s[0], None)))
         top.add_widget(self.status_label)
         wrapper.add_widget(top)
-        # Row 2: кнопка меню (три полоски) под логотипом + статус AI
         bottom = BoxLayout(
-            orientation="horizontal", size_hint_y=None, height=dp(40),
-            padding=[dp(10), 0, dp(10), dp(4)], spacing=dp(8),
+            orientation="horizontal", size_hint_y=None, height=dp(30),
+            padding=[dp(14), 0, dp(10), dp(4)], spacing=dp(8),
         )
-        self.menu_button = MenuIconButton()
-        self.menu_button.bind(
-            on_release=lambda *_: self._close_menu() if self.menu_open else self._open_menu()
-        )
-        bottom.add_widget(self.menu_button)
         self.ai_label = Label(
             text="AI: —", color=DIM, font_size=sp(10),
             halign="left", valign="middle",
@@ -2563,30 +2556,28 @@ class TradeSphereAndroidApp(App):
                     anchor_label = lbl
             if sec_id and anchor_label is not None:
                 self._help_anchors[sec_id] = anchor_label
+                self._help_anchors[f"sec_{sec_id}"] = anchor_label
         page.add_widget(panel)
 
     def _on_help_ref_press(self, _instance, ref):
         self._scroll_help_to(ref)
 
     def _scroll_help_to(self, ref: str) -> None:
-        anchor = getattr(self, "_help_anchors", {}).get(str(ref).strip())
+        key = str(ref).strip()
+        anchors = getattr(self, "_help_anchors", {})
+        anchor = anchors.get(key)
+        if anchor is None:
+            alt = key[4:] if key.startswith("sec_") else f"sec_{key}"
+            anchor = anchors.get(alt)
         scroll = self.pages.get("help")
         if anchor is None or scroll is None:
             return
 
         def _do(_dt):
             try:
-                inner = scroll.children[0]
-                content_h = max(inner.height, 1)
-                view_h = max(scroll.height, 1)
-                if content_h <= view_h:
-                    return
-                target_top = anchor.y + anchor.height + dp(8)
-                desired_visible_top = max(view_h, min(content_h, target_top))
-                value = (desired_visible_top - view_h) / (content_h - view_h)
-                value = max(0.0, min(1.0, value))
-                from kivy.animation import Animation
-                Animation(scroll_y=value, duration=0.25).start(scroll)
+                # Мгновенный переход к выбранной главе
+                scroll.scroll_to(anchor, padding=dp(10), animate=False)
+                scroll.update_from_scroll()
             except Exception:
                 pass
 
