@@ -532,7 +532,6 @@ class TradeSphereApp:
         inner = tk.Frame(header, bg=PANEL_2)
         inner.pack(fill="x", padx=18, pady=10)
 
-        self._logo_widget(inner, 44).pack(side="left", padx=(0, 12))
         tk.Label(
             inner, text="T R A D E S P H E R E", bg=PANEL_2, fg=GREEN,
             font=(FONT_TITLE, 17),
@@ -2290,7 +2289,10 @@ class TradeSphereApp:
 
         def _toc_click(mark: str):
             try:
+                # Мгновенный переход: выбранная глава ставится в начало окна
                 box.see(mark)
+                box.yview(mark)
+                box.mark_set("insert", mark)
             except Exception:
                 pass
 
