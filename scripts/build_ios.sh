@@ -13,7 +13,7 @@ if [[ "$(uname)" != "Darwin" ]]; then
 fi
 
 brew install autoconf automake libtool pkg-config cmake
-python3 -m pip install --upgrade pip kivy-ios
+python3 -m pip install --upgrade pip cython kivy-ios
 
 toolchain build hostpython3
 toolchain build openssl python3 kivy pillow pyobjus --arch=arm64
