@@ -18,7 +18,7 @@ python3 -m pip install --upgrade pip wheel
 python3 -m pip install cython==0.29.36 kivy-ios
 
 toolchain build hostpython3
-toolchain build openssl python3 kivy pillow pyobjus --arch=arm64
+toolchain build python3 kivy pillow pyobjus --platform=iphoneos-arm64
 toolchain pip install python-dotenv PyPDF2 beautifulsoup4 soupsieve certifi
 
 rm -rf ios_src TradeSphere-ios build Payload TradeSphere-unsigned.ipa
